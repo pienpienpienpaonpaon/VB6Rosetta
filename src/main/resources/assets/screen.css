@@ -1,0 +1,75 @@
+:root {
+  color: #172234;
+  background: #eef1f5;
+  font: 15px/1.6 "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+}
+
+body, button, input, textarea, select, option, .title-bar-text {
+  font-family: "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+
+h1 { margin: 0; font-size: 2rem; line-height: 1.3; }
+h2 { margin: 1.75rem 0 0.5rem; font-size: 1.25rem; }
+h3 { font-size: 1rem; }
+.source { margin: 0.4rem 0 1.2rem; color: #405066; }
+.preview, .table-wrap { overflow-x: auto; }
+.preview { padding: 0.5rem; background: #dce4ee; border: 1px solid #b6c2d1; }
+.vb-window { box-sizing: content-box; }
+.vb-window .window-body { margin: 0; }
+.vb-canvas { position: relative; }
+.vb-control { position: absolute; box-sizing: border-box; line-height: 1.3; }
+.vb-control > button, .vb-control > input[type="text"], .vb-control > input[type="password"],
+.vb-control > select, .vb-control > textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.vb-control > textarea { resize: none; }
+.vb-invisible { opacity: 0.55; outline: 1px dashed #54667a; }
+.frame-title { position: absolute; z-index: 1; left: 8px; padding: 0 4px; background: #ece9d8; }
+.frame-border { position: absolute; inset: 8px 0 0; border: 1px solid #919da7; border-radius: 3px; }
+.tab-strip { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 2px; }
+.tab-strip button { padding-inline: 6px; min-width: 0; }
+.tab-strip button[aria-selected="true"] { font-weight: 700; background: #faf8f1; }
+.tab-panel { position: absolute; inset: 0; margin: 0; padding: 0; border: 1px solid #919da7; border-radius: 3px; }
+.tab-panel[hidden] { display: none; }
+.placeholder, .resource-note {
+  box-sizing: border-box;
+  border: 1px dashed #58687b;
+  background: #f6f8fb;
+  padding: 2px 4px;
+  overflow-wrap: anywhere;
+}
+.vb-control > .placeholder { height: 100%; }
+.resource-note { position: absolute; right: 0; bottom: 0; font-size: 11px; }
+table { border-collapse: collapse; background: #fff; }
+.table-wrap > table { width: 100%; }
+th, td { padding: 0.35em 0.65em; border: 1px solid #b6c2d1; text-align: left; }
+thead { background: #e2e8f0; }
+.grid-preview { height: 100%; overflow: auto; background: #fff; }
+.grid-preview > table { width: 100%; }
+.grid-preview caption { padding: 0.15rem; text-align: left; background: #f6f8fb; }
+.grid-preview th { background: #e2e8f0; }
+.grid-preview td, .grid-preview th { padding: 0 4px; }
+.print-tabs { display: none; }
+
+@media print {
+  :root { background: #fff; }
+  main { max-width: none; padding: 0; }
+  .preview, .table-wrap { overflow: visible; }
+  .print-tabs:has(.printed-tab) { display: block; }
+  .printed-tab { break-inside: avoid; }
+  .printed-tab .vb-canvas { border: 1px solid #919da7; }
+}
