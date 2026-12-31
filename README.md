@@ -20,14 +20,18 @@ Checkstyle は本体とテストの Java に対し、命名、波括弧、ワイ
 
 ```powershell
 $projectRoot = (Get-Location).Path
+$buildOutput = (New-Item -ItemType Directory -Force -Path 'target/java-docker').FullName
 docker run --rm `
-  --mount "type=bind,source=$projectRoot,target=/workspace" `
+  --mount "type=bind,source=$projectRoot/pom.xml,target=/workspace/pom.xml,readonly" `
+  --mount "type=bind,source=$projectRoot/config,target=/workspace/config,readonly" `
+  --mount "type=bind,source=$projectRoot/src,target=/workspace/src" `
+  --mount "type=bind,source=$buildOutput,target=/workspace/target" `
   --mount "type=volume,source=vb6rosetta-maven-cache,target=/root/.m2" `
   --workdir /workspace maven:3.9.13-eclipse-temurin-21-noble `
   mvn --batch-mode --no-transfer-progress spotless:apply
 ```
 
-同じ Docker コマンドの最後を `mvn --batch-mode --no-transfer-progress clean verify` にすると、レポートがホスト側の `target/` に出力されます。
+同じ Docker コマンドの最後を `mvn --batch-mode --no-transfer-progress verify` にすると、レポートがホスト側の `target/java-docker/` に出力されます。
 
 ## Docker で実行する
 
@@ -45,6 +49,27 @@ docker run --rm --network none `
 ```
 
 出力先の `html/frmSample.html` をブラウザーで開きます。`ir/frmSample.ir.json` に解析結果があり、`assets/` と一緒に出力ディレクトリごと移動できます。入力の既定文字コードは `cp932` です。付属サンプルは編集しやすい UTF-8 で保存し、自動テストでも CP932・CRLF に変換して確認します。
+
+## VB6 サンプルの回帰テスト
+
+`mvn test` には、CP932・CRLF で保存した正常フォームと異常フォームのテストが含まれます。SSTab の所属と座標、コントロール配列、日本語の文字、未知の OCX の診断を確認します。公開ソースの再検証では固定コミットを使います。[サンプル一覧](./scripts/public-samples.json)
+
+公開ソースが必要になったら、PowerShell でリポジトリルートから取得スクリプトを実行します。サンプル一覧の URL と完全なコミット SHA を使い、Git の追跡対象外である `testdata/repos/` に復元します。新規取得では VB6 ソース、`.frx`、ライセンス関連ファイルを展開し、改行と文字コードはコミットに保存されたバイト列のまま保持します。固定コミットで変更のない既存チェックアウトは再利用します。版や内容が異なる場合は、該当ディレクトリを表示して終了します。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/Get-PublicSamples.ps1
+```
+
+`-Id vbSpec` で 1 件だけ取得できます。既存の内容を保全して別の場所に取得する場合は、`-CorpusRoot testdata/recheck` のように `testdata/` 配下を指定します。
+
+取得したサンプルで回帰テストを実行します。
+
+```powershell
+mvn '-Dvb6.samples.root=testdata/repos' '-Dtest=PublicSampleTest' test
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/Test-PublicSamples.ps1 -Image vb6-docgen:phase1
+```
+
+JUnit はサンプルのフォーム名、キャプション、HTML のローカル資産を照合します。Docker のスクリプトは版を確認して許可拡張子のファイルだけを隔離し、読み取り専用の入力と `--network none` で CLI を実行します。現行 CLI が `windows-1252` や GBK を拒否した場合は、その終了結果を表示し、作業用コピーを UTF-8 に変換して再実行します。出力は `target/public-samples/` に保存されます。[検証結果](./doc/task/2026-12-31-vb6-sample-validation/実施ログ.md)・[修正計画](./doc/task/2026-12-31-vb6-sample-validation/計画.md)
 
 ## Phase 1 の解析範囲
 

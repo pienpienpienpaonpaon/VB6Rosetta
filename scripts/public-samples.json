@@ -1,0 +1,104 @@
+[
+  {
+    "id": "SKSVB6",
+    "url": "https://github.com/GAPVelocityAI/SKSVB6.git",
+    "commit": "958118e9ef67f19d2f118de52d6e1cdfdb34da9e",
+    "project": "SKS.vbp",
+    "encoding": "windows-1252",
+    "forms": [
+      {"path": "frmRequestAproval.frm", "caption": "Create Invoice", "previewContains": "data-control=\"fgOrders\""},
+      {"path": "frmCustomers.frm", "caption": "Customers"}
+    ]
+  },
+  {
+    "id": "vbSpec",
+    "url": "https://github.com/TakayukiIkarashi/vbSpec.git",
+    "commit": "7a784c51c0276f9dc421e04bb835f534934e8904",
+    "project": "prjVbSpec.vbp",
+    "encoding": "cp932",
+    "forms": [
+      {"path": "frmProgress.frm", "caption": "仕様書を作成しています･･･"},
+      {"path": "frmMain.frm", "caption": "frmMain"}
+    ]
+  },
+  {
+    "id": "TailwindTraders-PointOfSale",
+    "url": "https://github.com/microsoft/TailwindTraders-PointOfSale.git",
+    "commit": "362483bf215883330dae3aa0d443a5cd00f561ab",
+    "project": "Source/VB6/TailwindPOS.vbp",
+    "encoding": "windows-1252",
+    "forms": [
+      {"path": "Source/VB6/frmSales.frm", "caption": "Sales", "previewContains": "fgItems"}
+    ]
+  },
+  {
+    "id": "proleap-vb6-parser",
+    "url": "https://github.com/uwol/proleap-vb6-parser.git",
+    "commit": "53e7b5c5754d108225be5a925026d3608c6abe75",
+    "project": null,
+    "encoding": "windows-1252",
+    "forms": [
+      {"path": "src/test/resources/io/proleap/vb6/ast/frm/Form1.frm", "caption": "Form1", "previewContains": "role=\"tabpanel\""}
+    ]
+  },
+  {
+    "id": "psc-flexgrid-ado",
+    "url": "https://github.com/Planet-Source-Code/bruce-mccormick-msflexgrid-with-ado-great__1-34317.git",
+    "commit": "301f7bf280b1d2999cda6b45c8ca3379f8fb76b2",
+    "project": "PII.vbp",
+    "encoding": "windows-1252",
+    "forms": [
+      {"path": "frmPurchMaint.frm", "caption": "Purchasing Maintenance"}
+    ]
+  },
+  {
+    "id": "NOUN-CIT-104-Practical",
+    "url": "https://github.com/Alphakeem-Adroit/NOUN-CIT-104-Practical.git",
+    "commit": "f302b67fdcc62c5760ae8826efa14890c5015ffa",
+    "project": "BMI_Calculator/BMICalculator.vbp",
+    "encoding": "windows-1252",
+    "forms": [
+      {"path": "BMI_Calculator/frmBMI.frm", "caption": "Adult BMI Calculator"}
+    ]
+  },
+  {
+    "id": "SSTabEx",
+    "url": "https://github.com/EduardoVB/SSTabEx.git",
+    "commit": "7b22fd54fcdbce5229d5a4a1b78e4058e70692e6",
+    "project": "test project/Test.vbp",
+    "encoding": "windows-1252",
+    "forms": [
+      {"path": "test project/frmTest.frm", "caption": "Test SSTabEx properties"}
+    ]
+  },
+  {
+    "id": "VBFLXGRD",
+    "url": "https://github.com/Kr00l/VBFLXGRD.git",
+    "commit": "d5e243c47fd697ca4bcb6e28619170430a9711e1",
+    "project": "Standard EXE Version/VBFlexGridDemo.vbp",
+    "encoding": "windows-1252",
+    "forms": [
+      {"path": "Standard EXE Version/MainForm.frm", "caption": "VBFlexGrid Demo"}
+    ]
+  },
+  {
+    "id": "VB-practice",
+    "url": "https://github.com/NextWeb4/VB-practice.git",
+    "commit": "82467fabdd9afe22195bfc1f67c6a3a0871c4477",
+    "project": "000_My set/判断是否为闰年/工程1.vbp",
+    "encoding": "GBK",
+    "forms": [
+      {"path": "000_My set/判断是否为闰年/Form1.frm", "caption": "Form1", "previewContains": "输入年份判断是否为闰年"}
+    ]
+  },
+  {
+    "id": "tree-sitter-vba",
+    "url": "https://github.com/harumiWeb/tree-sitter-vba.git",
+    "commit": "ea5f0dd97a30d5a5f16a18393652fabf9dbb8e6c",
+    "project": null,
+    "encoding": "utf-8",
+    "forms": [
+      {"path": "examples/userform.frm", "caption": "Example Form"}
+    ]
+  }
+]
