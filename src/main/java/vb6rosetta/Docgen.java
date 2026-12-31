@@ -1,7 +1,6 @@
 package vb6rosetta;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.CharacterCodingException;
@@ -17,12 +16,14 @@ import java.util.Map;
 import java.util.Set;
 
 public final class Docgen {
-    private static final String USAGE = """
+    private static final String USAGE =
+            """
             Usage: vb6-docgen --input <file.frm> --output <directory>
                              [--encoding cp932|utf-8] [--targets html-xp]
                    vb6-docgen --help
             """;
-    private static final List<String> ASSETS = List.of("xp.css", "xp-css-LICENSE.txt", "screen.css", "tabs.js");
+    private static final List<String> ASSETS =
+            List.of("xp.css", "xp-css-LICENSE.txt", "screen.css", "tabs.js");
 
     public static void main(String[] args) {
         int exitCode = run(args, System.out, System.err);
@@ -55,10 +56,11 @@ public final class Docgen {
 
     private static void generate(Options options, PrintStream out) throws IOException {
         Path input = options.input();
-        if (!Files.isRegularFile(input)) {
+        Path filename = input.getFileName();
+        if (filename == null || !Files.isRegularFile(input)) {
             throw new IOException("入力ファイルを読み込めません。");
         }
-        String inputName = input.getFileName().toString();
+        String inputName = filename.toString();
         String stem = inputName.substring(0, inputName.length() - ".frm".length());
         ScreenIr ir = new FormParser().parse(readUtf8Lines(input, options.encoding()), inputName);
 
@@ -74,7 +76,8 @@ public final class Docgen {
                 if (resource == null) {
                     throw new IOException("アプリケーション資産が見つかりません — " + asset);
                 }
-                Files.copy(resource, assetsPath.resolve(asset), StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(
+                        resource, assetsPath.resolve(asset), StandardCopyOption.REPLACE_EXISTING);
             }
         }
         out.println(irPath);
@@ -101,7 +104,8 @@ public final class Docgen {
     }
 
     private record Options(Path input, Path output, Charset encoding) {
-        private static final Set<String> FLAGS = Set.of("--input", "--output", "--encoding", "--targets");
+        private static final Set<String> FLAGS =
+                Set.of("--input", "--output", "--encoding", "--targets");
 
         static Options parse(String[] args) {
             Map<String, String> values = new HashMap<>();
@@ -110,7 +114,9 @@ public final class Docgen {
                 if (!FLAGS.contains(flag)) {
                     throw new IllegalArgumentException("不明なオプション — " + flag);
                 }
-                if (index + 1 == args.length || args[index + 1].startsWith("--") || args[index + 1].isBlank()) {
+                if (index + 1 == args.length
+                        || args[index + 1].startsWith("--")
+                        || args[index + 1].isBlank()) {
                     throw new IllegalArgumentException("オプションの値が必要です — " + flag);
                 }
                 if (values.putIfAbsent(flag, args[index + 1]) != null) {
@@ -121,18 +127,22 @@ public final class Docgen {
                 throw new IllegalArgumentException("--input と --output を指定してください。");
             }
             Path input = Path.of(values.get("--input"));
-            String inputName = input.getFileName() == null ? "" : input.getFileName().toString();
+            Path filename = input.getFileName();
+            String inputName = filename == null ? "" : filename.toString();
             if (inputName.length() <= 4 || !inputName.toLowerCase(Locale.ROOT).endsWith(".frm")) {
                 throw new IllegalArgumentException("--input には単一の .frm を指定してください。");
             }
             if (!"html-xp".equals(values.getOrDefault("--targets", "html-xp"))) {
                 throw new IllegalArgumentException("--targets の対応値は html-xp です。");
             }
-            Charset encoding = switch (values.getOrDefault("--encoding", "cp932").toLowerCase(Locale.ROOT)) {
-                case "cp932" -> Charset.forName("windows-31j");
-                case "utf-8" -> StandardCharsets.UTF_8;
-                default -> throw new IllegalArgumentException("--encoding は cp932 または utf-8 を指定してください。");
-            };
+            Charset encoding =
+                    switch (values.getOrDefault("--encoding", "cp932").toLowerCase(Locale.ROOT)) {
+                        case "cp932" -> Charset.forName("windows-31j");
+                        case "utf-8" -> StandardCharsets.UTF_8;
+                        default ->
+                                throw new IllegalArgumentException(
+                                        "--encoding は cp932 または utf-8 を指定してください。");
+                    };
             return new Options(input, Path.of(values.get("--output")), encoding);
         }
     }

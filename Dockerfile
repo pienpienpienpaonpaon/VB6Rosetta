@@ -1,6 +1,7 @@
 FROM maven:3.9.13-eclipse-temurin-21-noble AS build
 WORKDIR /build
 COPY pom.xml .
+COPY config ./config
 COPY src ./src
 RUN mvn --batch-mode --no-transfer-progress verify
 

@@ -1,10 +1,12 @@
 package vb6rosetta;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -13,23 +15,22 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
-
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class DocgenTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    @TempDir
-    Path temp;
+    @TempDir Path temp;
 
     @Test
     void convertsCp932AndBuildsTheOfflineDesignDocument() throws IOException {
         String fixture = fixture();
         Path input = temp.resolve("日本語.frm");
-        byte[] original = fixture.replace("\r\n", "\n").replace("\n", "\r\n").getBytes(Charset.forName("windows-31j"));
+        byte[] original =
+                fixture.replace("\r\n", "\n")
+                        .replace("\n", "\r\n")
+                        .getBytes(Charset.forName("windows-31j"));
         Files.write(input, original);
         Path output = temp.resolve("出力先");
         Result result = run("--input", input.toString(), "--output", output.toString());
@@ -55,9 +56,17 @@ class DocgenTest {
         assertEquals(1, tabs.at("/children/2/tabPage").asInt());
         assertEquals(-90, tabs.at("/children/2/boundsTwips/left").asInt());
         assertEquals("picture", tabs.at("/children/3/resourceProperties/0").asText());
-        int resourceLine = fixture.lines().toList().indexOf("         Picture = \"frmSample.frx\":0000") + 1;
-        assertTrue(ir.at("/meta/warnings").valueStream().anyMatch(warning ->
-                warning.get("line").asInt() == resourceLine && warning.get("message").asText().contains("FRX")));
+        int resourceLine =
+                fixture.lines().toList().indexOf("         Picture = \"frmSample.frx\":0000") + 1;
+        assertTrue(
+                ir.at("/meta/warnings")
+                        .valueStream()
+                        .anyMatch(
+                                warning ->
+                                        warning.get("line").asInt() == resourceLine
+                                                && warning.get("message")
+                                                        .asText()
+                                                        .contains("FRX")));
 
         String html = Files.readString(output.resolve("html/日本語.html"));
         assertTrue(html.contains("受注照会 &amp; 明細"));
@@ -80,19 +89,33 @@ class DocgenTest {
         Path input = Files.writeString(temp.resolve("sample.FRM"), "\uFEFF" + fixture());
         Path first = temp.resolve("first");
         Path second = temp.resolve("second");
-        for (Path output : new Path[]{first, second}) {
-            Result result = run("--input", input.toString(), "--output", output.toString(),
-                    "--encoding", "utf-8", "--targets", "html-xp");
+        for (Path output : new Path[] {first, second}) {
+            Result result =
+                    run(
+                            "--input",
+                            input.toString(),
+                            "--output",
+                            output.toString(),
+                            "--encoding",
+                            "utf-8",
+                            "--targets",
+                            "html-xp");
             assertEquals(0, result.code(), result.error());
         }
-        for (String file : new String[]{"ir/sample.ir.json", "html/sample.html", "assets/xp.css", "assets/tabs.js"}) {
+        for (String file :
+                new String[] {
+                    "ir/sample.ir.json", "html/sample.html", "assets/xp.css", "assets/tabs.js"
+                }) {
             assertEquals(-1, Files.mismatch(first.resolve(file), second.resolve(file)));
         }
     }
 
     @Test
     void keepsUncertainCoordinatesInTheItemListWithAWarning() throws IOException {
-        Path input = Files.writeString(temp.resolve("scale.frm"), """
+        Path input =
+                Files.writeString(
+                        temp.resolve("scale.frm"),
+                        """
                 Begin VB.Form Form1
                     ScaleMode = 0
                     Begin VB.Label Label1
@@ -116,14 +139,19 @@ class DocgenTest {
     void providesHelpAndRejectsUnsupportedArguments() {
         assertEquals(0, run("--help").code());
         assertEquals(2, run("--input", "project.vbp", "--output", "out").code());
-        assertEquals(2, run("--input", "screen.frm", "--output", "out", "--targets", "wpf-xaml").code());
-        assertEquals(2, run("--input", "screen.frm", "--output", "out", "--encoding", "ascii").code());
+        assertEquals(
+                2, run("--input", "screen.frm", "--output", "out", "--targets", "wpf-xaml").code());
+        assertEquals(
+                2, run("--input", "screen.frm", "--output", "out", "--encoding", "ascii").code());
     }
 
     @Test
     void rejectsInvalidInputsBeforeCreatingArtifacts() throws IOException {
-        Path broken = Files.writeString(temp.resolve("broken.frm"), "Begin VB.Form Broken\nAttribute VB_Name = \"Broken\"\nEnd\n");
-        Path undecodable = Files.write(temp.resolve("encoding.frm"), new byte[]{(byte) 0x81});
+        Path broken =
+                Files.writeString(
+                        temp.resolve("broken.frm"),
+                        "Begin VB.Form Broken\nAttribute VB_Name = \"Broken\"\nEnd\n");
+        Path undecodable = Files.write(temp.resolve("encoding.frm"), new byte[] {(byte) 0x81});
         Path output = temp.resolve("out");
         Result syntax = run("--input", broken.toString(), "--output", output.toString());
         assertEquals(1, syntax.code());
@@ -131,22 +159,30 @@ class DocgenTest {
         Result encoding = run("--input", undecodable.toString(), "--output", output.toString());
         assertEquals(1, encoding.code());
         assertTrue(encoding.error().contains("文字コード"));
-        Result missing = run("--input", temp.resolve("missing.frm").toString(), "--output", output.toString());
+        Result missing =
+                run(
+                        "--input",
+                        temp.resolve("missing.frm").toString(),
+                        "--output",
+                        output.toString());
         assertEquals(1, missing.code());
         assertFalse(Files.exists(output));
     }
 
     private static String fixture() throws IOException {
-        try (var resource = Objects.requireNonNull(DocgenTest.class.getResourceAsStream("/frmSample.frm"))) {
+        try (var resource =
+                Objects.requireNonNull(DocgenTest.class.getResourceAsStream("/frmSample.frm"))) {
             return new String(resource.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
     private static Result run(String... arguments) {
         var error = new ByteArrayOutputStream();
-        try (var output = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
-             var stderr = new PrintStream(error, true, StandardCharsets.UTF_8)) {
-            return new Result(Docgen.run(arguments, output, stderr), error.toString(StandardCharsets.UTF_8));
+        try (var output =
+                        new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+                var stderr = new PrintStream(error, true, StandardCharsets.UTF_8)) {
+            return new Result(
+                    Docgen.run(arguments, output, stderr), error.toString(StandardCharsets.UTF_8));
         }
     }
 

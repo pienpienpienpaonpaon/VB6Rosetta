@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!-- This HTML template uses LF for byte-stable output across platforms. -->
+    <Match>
+        <Class name="vb6rosetta.HtmlRenderer"/>
+        <Method name="write" params="vb6rosetta.ScreenIr,java.nio.file.Path"/>
+        <Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/>
+    </Match>
+</FindBugsFilter>

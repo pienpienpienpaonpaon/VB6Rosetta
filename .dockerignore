@@ -1,5 +1,8 @@
 **
 !pom.xml
+!config/
+!config/checkstyle.xml
+!config/spotbugs-exclude.xml
 !src/
 !src/**
 !Dockerfile

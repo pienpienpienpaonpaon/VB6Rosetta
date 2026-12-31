@@ -1,10 +1,5 @@
 package vb6rosetta;
 
-import vb6rosetta.ScreenIr.Bounds;
-import vb6rosetta.ScreenIr.Control;
-import vb6rosetta.ScreenIr.Tabs;
-import vb6rosetta.ScreenIr.Warning;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -15,19 +10,33 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import vb6rosetta.ScreenIr.Bounds;
+import vb6rosetta.ScreenIr.Control;
+import vb6rosetta.ScreenIr.Tabs;
+import vb6rosetta.ScreenIr.Warning;
 
 final class FormParser {
     private static final Pattern BEGIN = Pattern.compile("(?i)Begin\\s+([^\\s=]+)\\s+([^\\s=]+)");
     private static final Pattern PROPERTY = Pattern.compile("([^\\s=]+)\\s*=\\s*(.*)");
-    private static final Pattern TAB_MEMBER = Pattern.compile("tab\\((\\d+)\\)\\.control\\(\\d+\\)");
+    private static final Pattern TAB_MEMBER =
+            Pattern.compile("tab\\((\\d+)\\)\\.control\\(\\d+\\)");
     private static final Pattern TAB_CAPTION = Pattern.compile("tabcaption\\((\\d+)\\)");
-    private static final Pattern RESOURCE = Pattern.compile("(?i)\"(?:[^\"]|\"\")+\\.frx\"\\s*:\\s*&?H?[0-9a-f]+");
+    private static final Pattern RESOURCE =
+            Pattern.compile("(?i)\"(?:[^\"]|\"\")+\\.frx\"\\s*:\\s*&?H?[0-9a-f]+");
     private static final String SSTAB = "tabdlg.sstab";
     private static final int TAB_SHIFT = 75_000;
     private static final int MAX_TABS = 256;
-    static final Set<String> RENDERED_TYPES = Set.of("vb.label", "vb.commandbutton", "vb.textbox",
-            "vb.checkbox", "vb.optionbutton", "vb.combobox", "vb.frame", SSTAB,
-            "msflexgridlib.msflexgrid");
+    static final Set<String> RENDERED_TYPES =
+            Set.of(
+                    "vb.label",
+                    "vb.commandbutton",
+                    "vb.textbox",
+                    "vb.checkbox",
+                    "vb.optionbutton",
+                    "vb.combobox",
+                    "vb.frame",
+                    SSTAB,
+                    "msflexgridlib.msflexgrid");
 
     ScreenIr parse(List<String> lines, String sourceName) {
         List<Warning> warnings = new ArrayList<>();
@@ -36,12 +45,24 @@ final class FormParser {
         Integer scaleMode = scale == null ? Integer.valueOf(1) : integer(scale);
         boolean twips = Integer.valueOf(1).equals(scaleMode);
         if (!twips) {
-            warnings.add(new Warning(root.propertyLine("scalemode"), root.name,
-                    "ScaleMode の座標単位を確定できないため、直下の配置は項目一覧で確認してください。"));
+            warnings.add(
+                    new Warning(
+                            root.propertyLine("scalemode"),
+                            root.name,
+                            "ScaleMode の座標単位を確定できないため、直下の配置は項目一覧で確認してください。"));
         }
-        var form = new ScreenIr.Form(root.name, root.text("caption", root.name), scaleMode,
-                root.number("clientwidth"), root.number("clientheight"), findResources(root, warnings));
-        var controls = root.children.stream().map(child -> toControl(child, twips, null, 0, warnings)).toList();
+        var form =
+                new ScreenIr.Form(
+                        root.name,
+                        root.text("caption", root.name),
+                        scaleMode,
+                        root.number("clientwidth"),
+                        root.number("clientheight"),
+                        findResources(root, warnings));
+        var controls =
+                root.children.stream()
+                        .map(child -> toControl(child, twips, null, 0, warnings))
+                        .toList();
         return new ScreenIr(new ScreenIr.Meta(sourceName, List.copyOf(warnings)), form, controls);
     }
 
@@ -63,19 +84,22 @@ final class FormParser {
                 if ("endproperty".equals(keyword)) {
                     propertyDepth--;
                 } else if ("end".equals(keyword) && "end".equalsIgnoreCase(line)) {
-                    throw new IllegalArgumentException("L%d — BeginProperty の閉じ位置を確定できません。".formatted(lineNumber));
+                    throw new IllegalArgumentException(
+                            "L%d — BeginProperty の閉じ位置を確定できません。".formatted(lineNumber));
                 }
                 continue;
             }
             if ("begin".equals(keyword)) {
                 var declaration = BEGIN.matcher(line);
                 if (!declaration.matches()) {
-                    throw new IllegalArgumentException("L%d — Begin の定義を読み取れません。".formatted(lineNumber));
+                    throw new IllegalArgumentException(
+                            "L%d — Begin の定義を読み取れません。".formatted(lineNumber));
                 }
                 Node node = new Node(declaration.group(1), declaration.group(2), lineNumber);
                 if (controls.isEmpty()) {
                     if (!"vb.form".equals(node.typeKey())) {
-                        throw new IllegalArgumentException("L%d — ルートは VB.Form を指定してください。".formatted(lineNumber));
+                        throw new IllegalArgumentException(
+                                "L%d — ルートは VB.Form を指定してください。".formatted(lineNumber));
                     }
                 } else {
                     controls.peek().children.add(node);
@@ -106,12 +130,14 @@ final class FormParser {
             }
         }
         if (!controls.isEmpty()) {
-            throw new IllegalArgumentException("L%d — フォーム定義の対応する End が見つかりません。".formatted(controls.getLast().line));
+            throw new IllegalArgumentException(
+                    "L%d — フォーム定義の対応する End が見つかりません。".formatted(controls.getLast().line));
         }
         throw new IllegalArgumentException("VB.Form の画面定義が見つかりません。");
     }
 
-    private Control toControl(Node node, boolean twips, Integer tabPage, int leftAdjustment, List<Warning> warnings) {
+    private Control toControl(
+            Node node, boolean twips, Integer tabPage, int leftAdjustment, List<Warning> warnings) {
         String type = node.typeKey();
         if (!RENDERED_TYPES.contains(type)) {
             warnings.add(new Warning(node.line, node.name, "未対応のコントロール型 — " + node.type));
@@ -123,7 +149,14 @@ final class FormParser {
         if (left != null) {
             left += leftAdjustment;
         }
-        Bounds bounds = twips ? new Bounds(left, node.number("top"), node.number("width"), node.number("height")) : null;
+        Bounds bounds =
+                twips
+                        ? new Bounds(
+                                left,
+                                node.number("top"),
+                                node.number("width"),
+                                node.number("height"))
+                        : null;
         Tabs tabs = null;
         List<Control> children;
         if (SSTAB.equals(type)) {
@@ -135,21 +168,46 @@ final class FormParser {
                 if (page == null) {
                     warnings.add(new Warning(child.line, child.name, "SSTab の所属ページを特定できません。"));
                 }
-                children.add(toControl(child, true, page, tabAdjustment(node, child, page, tabs.activePage()), warnings));
+                children.add(
+                        toControl(
+                                child,
+                                true,
+                                page,
+                                tabAdjustment(node, child, page, tabs.activePage()),
+                                warnings));
             }
         } else {
-            boolean childTwips = "vb.frame".equals(type) || (twips && node.value("scalemode") == null)
-                    || Integer.valueOf(1).equals(node.number("scalemode"));
-            children = node.children.stream().map(child -> toControl(child, childTwips, null, 0, warnings)).toList();
+            boolean childTwips =
+                    "vb.frame".equals(type)
+                            || (twips && node.value("scalemode") == null)
+                            || Integer.valueOf(1).equals(node.number("scalemode"));
+            children =
+                    node.children.stream()
+                            .map(child -> toControl(child, childTwips, null, 0, warnings))
+                            .toList();
         }
-        return new Control(node.name, node.type, node.number("index"), node.line, node.number("tabindex"),
-                tabPage, bounds, properties, tabs, resources, children);
+        return new Control(
+                node.name,
+                node.type,
+                node.number("index"),
+                node.line,
+                node.number("tabindex"),
+                tabPage,
+                bounds,
+                properties,
+                tabs,
+                resources,
+                children);
     }
 
     private int tabAdjustment(Node tab, Node child, Integer page, int activePage) {
         Integer rawLeft = child.number("left");
         Integer width = tab.number("width");
-        if (page == null || page == activePage || rawLeft == null || width == null || rawLeft > -TAB_SHIFT / 2) {
+        if (page == null
+                || page == activePage
+                || rawLeft == null
+                || width == null
+                || rawLeft > -TAB_SHIFT / 2) {
             return 0;
         }
         // An inactive page stores a left position shifted by -75000 twips.
@@ -164,7 +222,9 @@ final class FormParser {
         Integer declaredTabs = node.number("tabs");
         int count = declaredTabs == null ? 1 : Math.clamp(declaredTabs, 1, MAX_TABS);
         if (declaredTabs != null && declaredTabs != count) {
-            warnings.add(new Warning(node.propertyLine("tabs"), node.name, "対応範囲外のタブ数 — " + declaredTabs));
+            warnings.add(
+                    new Warning(
+                            node.propertyLine("tabs"), node.name, "対応範囲外のタブ数 — " + declaredTabs));
         }
         for (var entry : node.properties.entrySet()) {
             var caption = TAB_CAPTION.matcher(entry.getKey());
@@ -206,12 +266,14 @@ final class FormParser {
 
     private List<String> findResources(Node node, List<Warning> warnings) {
         List<String> resources = new ArrayList<>();
-        node.properties.forEach((key, property) -> {
-            if (RESOURCE.matcher(property.value()).matches()) {
-                resources.add(key);
-                warnings.add(new Warning(property.line(), node.name, "FRX 参照を代替表示します — " + key));
-            }
-        });
+        node.properties.forEach(
+                (key, property) -> {
+                    if (RESOURCE.matcher(property.value()).matches()) {
+                        resources.add(key);
+                        warnings.add(
+                                new Warning(property.line(), node.name, "FRX 参照を代替表示します — " + key));
+                    }
+                });
         return resources;
     }
 
