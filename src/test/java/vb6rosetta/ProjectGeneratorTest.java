@@ -40,7 +40,7 @@ class ProjectGeneratorTest {
                 End Sub
                 """);
         write(
-                childDir.resolve("Detail view.frm"),
+                childDir.resolve("Detail view #購買+.frm"),
                 """
                 Begin VB.Form frmDetail
                     MDIChild = -1
@@ -62,6 +62,7 @@ class ProjectGeneratorTest {
                 Attribute VB_Name = "Tools"
                 Public Sub GoToDetail()
                     frmDetail.Show
+                    frmMissing.Show
                 End Sub
                 """);
         write(
@@ -81,16 +82,16 @@ class ProjectGeneratorTest {
                         input.resolve("Demo.vbp"),
                         """
                 Type=Exe
-                Name="Demo <Test>"
+                Name="Demo <Test> & '${input}'"
                 Form=Main.frm
-                Form="screens\\DETAIL view.frm"
+                Form="screens\\DETAIL view #購買+.frm"
                 Module=Tools; Tools.bas
                 Class=State; State.cls
                 UserControl=Widgets.ctl
                 """);
 
         Path output = temp.resolve("out");
-        Run run = run(project, output);
+        Run run = run(project, output, "--encoding", "UTF-8");
         assertEquals(0, run.exitCode(), run.errors());
         JsonNode report = json(output.resolve("report.json"));
         assertEquals(2, report.at("/summary/forms").asInt());
@@ -98,17 +99,21 @@ class ProjectGeneratorTest {
         assertEquals(1, report.at("/summary/skippedFiles").asInt());
         assertEquals("Shell", report.at("/mdiRelationships/0/parent").asText());
         assertEquals("frmDetail", report.at("/mdiRelationships/0/children/0").asText());
-        assertEquals(2, report.path("transitions").size(), report.toPrettyString());
-        assertEquals("screens/DETAIL view.frm", report.at("/transitions/0/targetFile").asText());
+        assertEquals(3, report.path("transitions").size(), report.toPrettyString());
+        assertEquals(
+                "screens/DETAIL view #購買+.frm", report.at("/transitions/0/targetFile").asText());
         assertEquals(
                 "frmDetail",
-                json(output.resolve("ir/DETAIL view.ir.json")).at("/form/name").asText());
+                json(output.resolve("ir/DETAIL view #購買+.ir.json")).at("/form/name").asText());
         String index = Files.readString(output.resolve("index.html"));
-        assertTrue(index.contains("Demo &lt;Test&gt;"));
-        assertTrue(index.contains("href=\"html/DETAIL%20view.html\""));
+        assertTrue(index.contains("Demo &lt;Test&gt; &amp; &#39;${input}&#39;"));
         assertTrue(index.contains("Shell → frmDetail"));
-        assertTrue(index.contains("href=\"logic/Tools_logic.md\""));
-        String xaml = Files.readString(output.resolve("xaml/DETAIL view.xaml"));
+        assertTrue(
+                index.contains(
+                        "<a href=\"logic/Tools_logic.md\">Tools</a> → "
+                                + "<a href=\"html/DETAIL%20view%20%23%E8%B3%BC%E8%B2%B7%2B.html\">frmDetail</a>"));
+        assertTrue(index.contains(" → frmMissing（未解決） · Show · L4"));
+        String xaml = Files.readString(output.resolve("xaml/DETAIL view #購買+.xaml"));
         assertTrue(xaml.contains("PasswordBox"), xaml);
         assertTrue(xaml.contains("Canvas.Left=\"10"), xaml);
         assertTrue(Files.isRegularFile(output.resolve("xaml/xaml_migration_report.md")));

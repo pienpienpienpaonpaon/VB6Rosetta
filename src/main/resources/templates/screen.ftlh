@@ -1,0 +1,49 @@
+<#import "layout.ftlh" as layout>
+<#import "screen-preview.ftlh" as preview>
+<@layout.page title=caption + " — 画面設計書" assetsPath="../assets/" tabs=true>
+<main>
+<h1>${caption}</h1>
+<p class="source">${sourceFile}</p>
+<section aria-label="画面レイアウト" class="preview">
+<div class="window vb-window" style="width:${width}px">
+<div class="title-bar"><div class="title-bar-text">${caption}</div></div>
+<#if hasMenus>
+<nav class="vb-menu" aria-label="メニュー">
+<@preview.menuList menus=menus/>
+</nav>
+</#if>
+<#if resource??>
+<div class="placeholder"><@preview.resourceNote resource=resource label="フォームの FRX リソース"/></div>
+</#if>
+<div class="window-body vb-canvas" style="${canvasStyle}">
+<@preview.controls items=controls/>
+</div></div></section>
+<section class="print-tabs"><h2>タブ詳細</h2>
+<#list printedTabs as tab>
+<section class="printed-tab"><h3>${tab.name} / ${tab.caption}</h3><div class="vb-canvas" style="${tab.style}">
+<@preview.controls items=tab.controls/>
+</div></section>
+</#list>
+</section>
+<h2>画面項目一覧</h2>
+<div class="table-wrap"><table><thead><tr><th>名前</th><th>種類</th><th>所属</th><th>位置・サイズ</th><th>TabIndex</th><th>元の行</th><th>データバインド</th></tr></thead><tbody>
+<#list items as item>
+<tr><th scope="row">${item.name}</th><td>${item.type}</td><td>${item.parent}</td><td>${item.bounds}</td><td>${item.tabIndex}</td><td>L${item.line}</td><td><#if item.binding??><@dataBinding binding=item.binding/></#if></td></tr>
+</#list>
+</tbody></table></div>
+<h2>解析警告</h2>
+<#if warnings?has_content>
+<ul>
+<#list warnings as warning>
+<li>L${warning.line} ${warning.target} — ${warning.message}</li>
+</#list>
+</ul>
+<#else>
+<p>警告なし</p>
+</#if>
+</main>
+</@layout.page>
+
+<#macro dataBinding binding>
+${binding.source}<#if binding.field??> / ${binding.field}</#if><#if binding.resolved> (L${binding.line!"null"})<#else>（未解決）</#if><#t>
+</#macro>

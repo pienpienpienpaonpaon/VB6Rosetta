@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -189,6 +190,42 @@ class HtmlRendererTest {
         assertTrue(html.contains("data-control=\"Locked\" style=\"left:16.000px;\""));
         assertTrue(html.contains("aria-label=\"Locked\" value=\"\" readonly disabled>"));
         assertTrue(html.contains("aria-label=\"Available\" value=\"\" readonly>"));
+    }
+
+    @Test
+    void escapesScreenDataInTextAndAttributes(@TempDir Path directory) throws IOException {
+        String form =
+                """
+                Begin VB.Form Sample
+                    Caption = "<Sample> & ""quoted""\"
+                    BeginProperty Font
+                        Name = "A'; color: red; <B>"
+                    EndProperty
+                    Begin VB.CommandButton Submit
+                        Left = 0
+                        Caption = "<b>&Run</b>"
+                    End
+                    Begin VB.TextBox Input
+                        Left = 120
+                        Text = \""" onfocus=""bad <tag> &"
+                    End
+                End
+                """;
+        var meta =
+                new ScreenIr.Meta(
+                        "<inputs>.frm",
+                        List.of(new ScreenIr.Warning(2, "<target>", "<message> & more")));
+        var parsed = new FormParser().parse(form.lines().toList(), meta.sourceFile());
+        Path output = directory.resolve("sample.html");
+        new HtmlRenderer().write(new ScreenIr(meta, parsed.form(), parsed.controls()), output);
+
+        String html = Files.readString(output);
+        assertTrue(html.contains("<h1>&lt;Sample&gt; &amp; &quot;quoted&quot;</h1>"));
+        assertTrue(html.contains("<p class=\"source\">&lt;inputs&gt;.frm</p>"));
+        assertTrue(html.contains("font-family:&#39;A\\27 ; color: red; &lt;B&gt;&#39;"));
+        assertTrue(html.contains("accesskey=\"R\">&lt;b&gt;<u>R</u>un&lt;/b&gt;"));
+        assertTrue(html.contains("value=\"&quot; onfocus=&quot;bad &lt;tag&gt; &amp;\" readonly"));
+        assertTrue(html.contains("<li>L2 &lt;target&gt; — &lt;message&gt; &amp; more</li>"));
     }
 
     @Test
