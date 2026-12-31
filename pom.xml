@@ -10,8 +10,14 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <antlr.version>4.13.2</antlr.version>
     </properties>
     <dependencies>
+        <dependency>
+            <groupId>org.antlr</groupId>
+            <artifactId>antlr4-runtime</artifactId>
+            <version>${antlr.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
@@ -27,6 +33,17 @@
     <build>
         <finalName>vb6-docgen</finalName>
         <plugins>
+            <!-- Unmodified ProLeap 3.0.0 grammar, commit 53e7b5c5754d108225be5a925026d3608c6abe75. -->
+            <plugin>
+                <groupId>org.antlr</groupId>
+                <artifactId>antlr4-maven-plugin</artifactId>
+                <version>${antlr.version}</version>
+                <executions>
+                    <execution>
+                        <goals><goal>antlr4</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <version>3.6.2</version>
@@ -104,6 +121,7 @@
                 <configuration>
                     <configLocation>config/checkstyle.xml</configLocation>
                     <includeTestSourceDirectory>true</includeTestSourceDirectory>
+                    <excludes>io/proleap/vb6/VisualBasic6*.java</excludes>
                     <consoleOutput>true</consoleOutput>
                     <violationSeverity>warning</violationSeverity>
                 </configuration>
@@ -125,6 +143,7 @@
                     <effort>Max</effort>
                     <threshold>Medium</threshold>
                     <includeTests>false</includeTests>
+                    <onlyAnalyze>vb6rosetta.*</onlyAnalyze>
                     <excludeFilterFile>config/spotbugs-exclude.xml</excludeFilterFile>
                 </configuration>
                 <executions>
@@ -141,6 +160,11 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.14</version>
+                <configuration>
+                    <excludes>
+                        <exclude>io/proleap/vb6/**</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>record-test-coverage</id>

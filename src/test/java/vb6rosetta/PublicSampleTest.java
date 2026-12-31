@@ -10,10 +10,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -23,27 +24,43 @@ import org.junit.jupiter.api.io.TempDir;
 @EnabledIfSystemProperty(named = "vb6.samples.root", matches = ".+")
 class PublicSampleTest {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Set<String> PROJECTS =
+            Set.of("SKSVB6", "vbSpec", "TailwindTraders-PointOfSale", "psc-flexgrid-ado");
 
     @TempDir Path temp;
 
     @TestFactory
     Stream<DynamicTest> convertsPublicForms() throws IOException {
-        Path corpus = Path.of(System.getProperty("vb6.samples.root"));
-        JsonNode samples = JSON.readTree(Path.of("scripts/public-samples.json").toFile());
-        assertTrue(samples.isArray() && !samples.isEmpty());
-        return samples.valueStream()
+        return samples()
                 .flatMap(
                         sample ->
                                 sample.required("forms")
                                         .valueStream()
-                                        .map(form -> sampleTest(corpus, sample, form)));
+                                        .map(form -> sampleTest(sample, form)));
     }
 
-    private DynamicTest sampleTest(Path corpus, JsonNode sample, JsonNode form) {
+    @TestFactory
+    Stream<DynamicTest> analyzesPublicProjectsAndWritesMigrationArtifacts() throws IOException {
+        return samples()
+                .filter(sample -> PROJECTS.contains(sample.required("id").asText()))
+                .map(
+                        sample ->
+                                DynamicTest.dynamicTest(
+                                        sample.required("project").asText(),
+                                        () -> checkProject(sample)));
+    }
+
+    private static Stream<JsonNode> samples() throws IOException {
+        JsonNode samples = JSON.readTree(Path.of("scripts/public-samples.json").toFile());
+        assertTrue(samples.isArray() && !samples.isEmpty());
+        return samples.valueStream();
+    }
+
+    private DynamicTest sampleTest(JsonNode sample, JsonNode form) {
         String id = sample.required("id").asText();
         String path = form.required("path").asText();
         return DynamicTest.dynamicTest(
-                id + "/" + path, () -> checkForm(corpus.resolve(id).resolve(path), sample, form));
+                id + "/" + path, () -> checkForm(samplePath(sample, path), sample, form));
     }
 
     private void checkForm(Path original, JsonNode sample, JsonNode form) throws IOException {
@@ -51,15 +68,7 @@ class PublicSampleTest {
         Path output = work.resolve("output");
         String fileName = original.getFileName().toString();
         String encoding = sample.required("encoding").asText();
-        Result converted = generate(original, output, encoding);
-        if (converted.code() == 2 && !"cp932".equals(encoding) && !"utf-8".equals(encoding)) {
-            assertTrue(converted.error().startsWith("--encoding "), converted.error());
-            assertFalse(Files.exists(output));
-
-            String decoded = Files.readString(original, Charset.forName(encoding));
-            Path staged = Files.writeString(work.resolve(fileName), decoded);
-            converted = generate(staged, output, "utf-8");
-        }
+        Result converted = generate(original, output, encoding, "html-xp,logic-md");
         assertEquals(0, converted.code(), converted.error());
         String stem = fileName.substring(0, fileName.length() - ".frm".length());
         JsonNode ir = JSON.readTree(output.resolve("ir").resolve(stem + ".ir.json").toFile());
@@ -74,9 +83,54 @@ class PublicSampleTest {
             assertTrue(html.contains("../assets/" + asset), asset);
             assertTrue(Files.isRegularFile(output.resolve("assets").resolve(asset)), asset);
         }
+        if ("frmRequestAproval.frm".equals(fileName)) {
+            String facts = ir.path("code").toString().toLowerCase(Locale.ROOT);
+            assertTrue(facts.contains("textmatrix"), facts);
+            assertTrue(facts.contains("frmcustomers"), facts);
+        }
+        if ("frmSales.frm".equals(fileName)) {
+            assertTrue(html.contains("data-control=\"fgItems\""));
+        }
     }
 
-    private static Result generate(Path input, Path output, String encoding) {
+    private void checkProject(JsonNode sample) throws IOException {
+        String id = sample.required("id").asText();
+        Path input = samplePath(sample, sample.required("project").asText());
+        Path output = Files.createTempDirectory(temp, "project-");
+        Result converted =
+                generate(
+                        input,
+                        output,
+                        sample.required("encoding").asText(),
+                        "html-xp,wpf-xaml,logic-md");
+        assertEquals(0, converted.code(), converted.error());
+        JsonNode report = JSON.readTree(output.resolve("report.json").toFile());
+        assertTrue(report.at("/summary/forms").asInt() >= 2);
+        assertEquals(0, report.at("/summary/failedFiles").asInt());
+        assertTrue(Files.isRegularFile(output.resolve("index.html")));
+        assertTrue(Files.isRegularFile(output.resolve("xaml/xaml_migration_report.md")));
+        if ("SKSVB6".equals(id)) {
+            assertEquals("frmMain", report.at("/mdiRelationships/0/parent").asText());
+            assertFalse(report.at("/mdiRelationships/0/children").isEmpty());
+            assertTrue(report.toString().toLowerCase(Locale.ROOT).contains("adodb"));
+        }
+        if ("TailwindTraders-PointOfSale".equals(id)) {
+            assertTrue(
+                    report.toString().toLowerCase(Locale.ROOT).contains("msxml2.serverxmlhttp60"));
+            assertTrue(
+                    report.path("transitions")
+                            .valueStream()
+                            .anyMatch(item -> item.path("resolved").asBoolean()));
+        }
+    }
+
+    private static Path samplePath(JsonNode sample, String relative) {
+        return Path.of(System.getProperty("vb6.samples.root"))
+                .resolve(sample.required("id").asText())
+                .resolve(relative);
+    }
+
+    private static Result generate(Path input, Path output, String encoding, String targets) {
         ByteArrayOutputStream error = new ByteArrayOutputStream();
         try (PrintStream out = new PrintStream(OutputStream.nullOutputStream());
                 PrintStream err = new PrintStream(error, true, StandardCharsets.UTF_8)) {
@@ -90,7 +144,7 @@ class PublicSampleTest {
                                 "--encoding",
                                 encoding,
                                 "--targets",
-                                "html-xp"
+                                targets
                             },
                             out,
                             err);

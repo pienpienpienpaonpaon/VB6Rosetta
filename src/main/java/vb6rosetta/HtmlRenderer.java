@@ -3,10 +3,16 @@ package vb6rosetta;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import vb6rosetta.ScreenIr.Bounds;
 import vb6rosetta.ScreenIr.Control;
+import vb6rosetta.ScreenIr.Font;
+import vb6rosetta.ScreenIr.Menu;
+import vb6rosetta.ScreenIr.PropertyBlock;
+import vb6rosetta.ScreenIr.ResourceReference;
 
 final class HtmlRenderer {
     void write(ScreenIr ir, Path output) throws IOException {
@@ -45,23 +51,36 @@ final class HtmlRenderer {
         page.append("<div class=\"title-bar\"><div class=\"title-bar-text\">")
                 .append(escape(form.caption()))
                 .append("</div></div>\n");
+        if (!form.menus().isEmpty()) {
+            page.append("<nav class=\"vb-menu\" aria-label=\"メニュー\">\n");
+            writeMenu(page, form.menus());
+            page.append("</nav>\n");
+        }
         if (!form.resourceProperties().isEmpty()) {
-            page.append("<div class=\"placeholder\">フォームの FRX リソース</div>\n");
+            page.append("<div class=\"placeholder\">");
+            writeResourceNote(page, form.resourceReferences(), "フォームの FRX リソース");
+            page.append("</div>\n");
         }
         page.append("<div class=\"window-body vb-canvas\" style=\"height:")
                 .append(pixels(height))
-                .append("px\">\n");
+                .append("px");
+        if (form.font() != null) {
+            page.append(';');
+            writeFont(page, form.font());
+        }
+        page.append("\">\n");
         for (Control control : ir.controls()) {
             writeControl(page, control, "screen", "root");
         }
         page.append("</div></div></section>\n<section class=\"print-tabs\"><h2>タブ詳細</h2>\n");
         for (Control control : ir.controls()) {
-            writePrintTabs(page, control);
+            writePrintTabs(page, control, form.font());
         }
         page.append("</section>\n<h2>画面項目一覧</h2>\n");
         page.append(
                 "<div class=\"table-wrap\"><table><thead><tr><th>名前</th><th>種類</th><th>所属</th>"
-                        + "<th>位置・サイズ</th><th>TabIndex</th><th>元の行</th></tr></thead><tbody>\n");
+                        + "<th>位置・サイズ</th><th>TabIndex</th><th>元の行</th><th>データバインド</th></tr>"
+                        + "</thead><tbody>\n");
         for (Control control : ir.controls()) {
             writeItem(page, control, form.name());
         }
@@ -104,18 +123,30 @@ final class HtmlRenderer {
         dimension(page, "top", bounds.top());
         dimension(page, "width", bounds.width());
         dimension(page, "height", bounds.height());
+        writeFont(page, control.font());
         page.append("\">\n");
-        String caption = escape(control.props().getOrDefault("caption", control.name()));
-        String disabled = "0".equals(control.props().get("enabled")) ? " disabled" : "";
+        String rawCaption = control.props().getOrDefault("caption", control.name());
+        VbCaption caption =
+                "0".equals(control.props().get("usemnemonic"))
+                        ? new VbCaption(rawCaption, null, -1)
+                        : VbCaption.parse(rawCaption);
+        String disabled = control.previewEnabled() ? "" : " disabled";
         String value = control.props().getOrDefault("value", "0");
         switch (type) {
-            case "vb.label" -> page.append("<span>").append(caption).append("</span>");
-            case "vb.commandbutton" ->
-                    page.append("<button type=\"button\"")
-                            .append(disabled)
-                            .append(">")
-                            .append(caption)
-                            .append("</button>");
+            case "vb.label" -> {
+                page.append("<span");
+                writeAccessKey(page, caption);
+                page.append('>');
+                writeCaption(page, caption);
+                page.append("</span>");
+            }
+            case "vb.commandbutton" -> {
+                page.append("<button type=\"button\"").append(disabled);
+                writeAccessKey(page, caption);
+                page.append('>');
+                writeCaption(page, caption);
+                page.append("</button>");
+            }
             case "vb.textbox" -> writeTextBox(page, control, disabled);
             case "vb.checkbox", "vb.optionbutton" -> {
                 boolean radio = "vb.optionbutton".equals(type);
@@ -130,12 +161,10 @@ final class HtmlRenderer {
                 if ("1".equals(value) || "-1".equals(value)) {
                     page.append(" checked");
                 }
-                page.append(disabled)
-                        .append("><label for=\"")
-                        .append(id)
-                        .append("\">")
-                        .append(caption)
-                        .append("</label>");
+                writeAccessKey(page, caption);
+                page.append(disabled).append("><label for=\"").append(id).append("\">");
+                writeCaption(page, caption);
+                page.append("</label>");
             }
             case "vb.combobox" ->
                     page.append("<select aria-label=\"")
@@ -145,19 +174,24 @@ final class HtmlRenderer {
                             .append("><option>")
                             .append(escape(displayText(control)))
                             .append("</option></select>");
-            case "vb.frame" ->
-                    page.append("<span class=\"frame-title\">")
-                            .append(caption)
-                            .append("</span><div class=\"frame-border\"></div>");
+            case "vb.frame" -> {
+                page.append("<span class=\"frame-title\">");
+                writeCaption(page, caption);
+                page.append("</span><div class=\"frame-border\"></div>");
+            }
             case "tabdlg.sstab" -> writeTabs(page, control, idPrefix, id);
             case "msflexgridlib.msflexgrid" -> writeGrid(page, control);
+            case "mscomctl2.dtpicker" -> writeDatePicker(page, control, disabled);
+            case "mscomctllib.statusbar" -> writeStatusBar(page, control);
+            case "mscomctllib.toolbar" -> writeToolbar(page, control);
+            case "msadodclib.adodc" -> writeAdo(page, control);
             default ->
                     page.append("<div class=\"placeholder\">")
                             .append(escape(control.type()))
                             .append("</div>");
         }
         if (!control.resourceProperties().isEmpty()) {
-            page.append("<span class=\"resource-note\">FRX リソース</span>");
+            writeResourceNote(page, control.resourceReferences(), "FRX リソース");
         }
         if (control.tabs() == null) {
             for (Control child : control.children()) {
@@ -165,6 +199,149 @@ final class HtmlRenderer {
             }
         }
         page.append("</div>\n");
+    }
+
+    private void writeMenu(StringBuilder page, List<Menu> menus) {
+        page.append("<ul>\n");
+        for (Menu menu : menus) {
+            if (Boolean.FALSE.equals(menu.visible())) {
+                continue;
+            }
+            page.append("<li>");
+            if ("-".equals(menu.caption())) {
+                page.append("<hr>");
+            } else {
+                VbCaption caption = VbCaption.parse(menu.caption());
+                boolean expandable =
+                        menu.children().stream()
+                                .anyMatch(child -> !Boolean.FALSE.equals(child.visible()));
+                if (expandable && !Boolean.FALSE.equals(menu.enabled())) {
+                    page.append("<details><summary");
+                    writeAccessKey(page, caption);
+                    page.append('>');
+                    writeCaption(page, caption);
+                    page.append("</summary>\n");
+                    writeMenu(page, menu.children());
+                    page.append("</details>");
+                } else {
+                    page.append("<button type=\"button\"");
+                    writeAccessKey(page, caption);
+                    if (Boolean.FALSE.equals(menu.enabled())) {
+                        page.append(" disabled");
+                    }
+                    page.append('>');
+                    if (Boolean.TRUE.equals(menu.checked())) {
+                        page.append("✓ ");
+                    }
+                    writeCaption(page, caption);
+                    page.append("</button>");
+                }
+            }
+            page.append("</li>\n");
+        }
+        page.append("</ul>\n");
+    }
+
+    private void writeResourceNote(
+            StringBuilder page, List<ResourceReference> references, String label) {
+        var details = new ArrayList<String>();
+        for (ResourceReference ref : references) {
+            String availability = Boolean.FALSE.equals(ref.exists()) ? "（欠落）" : "";
+            details.add(
+                    "%s — %s:%s (L%d)%s"
+                            .formatted(
+                                    ref.property(),
+                                    ref.file(),
+                                    ref.offset(),
+                                    ref.line(),
+                                    availability));
+        }
+        boolean missing = references.stream().anyMatch(ref -> Boolean.FALSE.equals(ref.exists()));
+        page.append("<span class=\"resource-note\" title=\"")
+                .append(escape(String.join(" / ", details)))
+                .append("\">")
+                .append(label);
+        if (missing) {
+            page.append("（欠落あり）");
+        }
+        page.append("</span>");
+    }
+
+    private void writeDatePicker(StringBuilder page, Control control, String disabled) {
+        final LocalDate oleEpoch = LocalDate.of(1899, 12, 30);
+        int serial = uiNumber(control.props().get("currentdate"), Integer.MIN_VALUE);
+        String date =
+                serial >= -657434 && serial <= 2958465 ? oleEpoch.plusDays(serial).toString() : "";
+        page.append("<input type=\"date\" aria-label=\"")
+                .append(escape(control.displayName()))
+                .append("\" value=\"")
+                .append(date)
+                .append("\" readonly")
+                .append(disabled)
+                .append('>');
+    }
+
+    private void writeStatusBar(StringBuilder page, Control control) {
+        page.append("<div class=\"status-bar vb-status-bar\">");
+        var panels = childrenOf(control, "panels");
+        if (panels.isEmpty()) {
+            page.append("<span class=\"status-bar-field\">")
+                    .append(escape(control.props().getOrDefault("simpletext", "")))
+                    .append("</span>");
+        }
+        for (PropertyBlock panel : panels) {
+            String text =
+                    panel.props().getOrDefault("text", panel.props().getOrDefault("textsave", ""));
+            page.append("<span class=\"status-bar-field\">").append(escape(text)).append("</span>");
+        }
+        page.append("</div>");
+    }
+
+    private void writeToolbar(StringBuilder page, Control control) {
+        page.append("<div class=\"vb-toolbar\" role=\"toolbar\" aria-label=\"")
+                .append(escape(control.displayName()))
+                .append("\">");
+        for (PropertyBlock button : childrenOf(control, "buttons")) {
+            var props = button.props();
+            if ("0".equals(props.get("visible"))) {
+                continue;
+            }
+            if ("3".equals(props.get("style"))) {
+                page.append("<span class=\"vb-toolbar-separator\" role=\"separator\"></span>");
+                continue;
+            }
+            String text =
+                    props.getOrDefault(
+                            "caption", props.getOrDefault("object.tooltiptext", button.name()));
+            VbCaption caption = VbCaption.parse(text);
+            page.append("<button type=\"button\"");
+            writeAccessKey(page, caption);
+            if (!control.previewEnabled() || "0".equals(props.get("enabled"))) {
+                page.append(" disabled");
+            }
+            page.append('>');
+            writeCaption(page, caption);
+            page.append("</button>");
+        }
+        page.append("</div>");
+    }
+
+    private void writeAdo(StringBuilder page, Control control) {
+        page.append("<div class=\"vb-ado\" aria-label=\"")
+                .append(escape(control.displayName()))
+                .append("\"><button type=\"button\" disabled aria-label=\"先頭\">|◀</button>")
+                .append("<button type=\"button\" disabled aria-label=\"前\">◀</button><span>")
+                .append(escape(control.props().getOrDefault("caption", control.name())))
+                .append("</span><button type=\"button\" disabled aria-label=\"次\">▶</button>")
+                .append("<button type=\"button\" disabled aria-label=\"末尾\">▶|</button></div>");
+    }
+
+    private static List<PropertyBlock> childrenOf(Control control, String name) {
+        return control.propertyBlocks().stream()
+                .filter(block -> name.equalsIgnoreCase(block.name()))
+                .findFirst()
+                .map(PropertyBlock::children)
+                .orElse(List.of());
     }
 
     private void writeTextBox(StringBuilder page, Control control, String disabled) {
@@ -203,8 +380,14 @@ final class HtmlRenderer {
         page.append("<div class=\"tab-strip\" role=\"tablist\" aria-label=\"")
                 .append(escape(control.name()))
                 .append("\">\n");
+        int tabbable =
+                tabs.enabled().get(tabs.activePage())
+                        ? tabs.activePage()
+                        : tabs.enabled().indexOf(true);
         for (int index = 0; index < tabs.captions().size(); index++) {
             boolean active = index == tabs.activePage();
+            boolean enabled = control.previewEnabled() && tabs.enabled().get(index);
+            VbCaption caption = VbCaption.parse(tabs.captions().get(index));
             page.append("<button type=\"button\" role=\"tab\" id=\"")
                     .append(id)
                     .append("-tab-")
@@ -216,10 +399,15 @@ final class HtmlRenderer {
                     .append("\" aria-selected=\"")
                     .append(active)
                     .append("\" tabindex=\"")
-                    .append(active ? 0 : -1)
-                    .append("\">")
-                    .append(escape(tabs.captions().get(index)))
-                    .append("</button>\n");
+                    .append(enabled && index == tabbable ? 0 : -1)
+                    .append('"');
+            if (!enabled) {
+                page.append(" disabled");
+            }
+            writeAccessKey(page, caption);
+            page.append('>');
+            writeCaption(page, caption);
+            page.append("</button>\n");
         }
         page.append("</div>\n");
         for (int index = 0; index < tabs.captions().size(); index++) {
@@ -251,7 +439,8 @@ final class HtmlRenderer {
         }
     }
 
-    private void writePrintTabs(StringBuilder page, Control control) {
+    private void writePrintTabs(StringBuilder page, Control control, Font inherited) {
+        Font effective = effectiveFont(control.font(), inherited);
         if (control.tabs() != null) {
             for (int index = 0; index < control.tabs().captions().size(); index++) {
                 String prefix = "print-" + control.line() + "-" + index;
@@ -266,13 +455,15 @@ final class HtmlRenderer {
                         .append(pixels(width))
                         .append("px;height:")
                         .append(pixels(height))
-                        .append("px\">\n");
+                        .append("px;");
+                writeFont(page, effective);
+                page.append("\">\n");
                 writeTabChildren(page, control, index, prefix, prefix);
                 page.append("</div></section>\n");
             }
         }
         for (Control child : control.children()) {
-            writePrintTabs(page, child);
+            writePrintTabs(page, child, effective);
         }
     }
 
@@ -336,7 +527,20 @@ final class HtmlRenderer {
                 .append(numberText(control.tabIndex()))
                 .append("</td><td>L")
                 .append(control.line())
-                .append("</td></tr>\n");
+                .append("</td><td>");
+        if (control.dataBinding() != null) {
+            var binding = control.dataBinding();
+            page.append(escape(binding.dataSource() == null ? "—" : binding.dataSource()));
+            if (binding.dataField() != null && !binding.dataField().isBlank()) {
+                page.append(" / ").append(escape(binding.dataField()));
+            }
+            if (binding.target() == null) {
+                page.append("（未解決）");
+            } else {
+                page.append(" (L").append(binding.targetLine()).append(')');
+            }
+        }
+        page.append("</td></tr>\n");
         String container = parent + " / " + control.displayName();
         for (Control child : control.children()) {
             String childContainer = container;
@@ -386,6 +590,90 @@ final class HtmlRenderer {
             int twips = "width".equals(name) || "height".equals(name) ? Math.max(0, value) : value;
             page.append(name).append(':').append(pixels(twips)).append("px;");
         }
+    }
+
+    private static void writeAccessKey(StringBuilder page, VbCaption caption) {
+        if (caption.accessKey() != null) {
+            page.append(" accesskey=\"").append(escape(caption.accessKey())).append('"');
+        }
+    }
+
+    private static void writeCaption(StringBuilder page, VbCaption caption) {
+        if (caption.accessKey() == null) {
+            page.append(escape(caption.text()));
+            return;
+        }
+        int index = caption.accessKeyIndex();
+        page.append(escape(caption.text().substring(0, index)))
+                .append("<u>")
+                .append(escape(caption.accessKey()))
+                .append("</u>")
+                .append(escape(caption.text().substring(index + caption.accessKey().length())));
+    }
+
+    private static void writeFont(StringBuilder page, Font font) {
+        if (font == null) {
+            return;
+        }
+        if (font.name() != null && !font.name().isBlank()) {
+            page.append("font-family:&#39;")
+                    .append(escape(cssString(font.name())))
+                    .append("&#39;, Meiryo, sans-serif;");
+        }
+        if (font.size() != null) {
+            page.append("font-size:").append(font.size()).append("pt;");
+        }
+        if (font.weight() != null) {
+            page.append("font-weight:").append(Math.clamp(font.weight(), 1, 1000)).append(';');
+        }
+        if (font.italic() != null) {
+            page.append("font-style:").append(font.italic() ? "italic" : "normal").append(';');
+        }
+        if (font.underline() != null) {
+            page.append("--vb-underline:").append(font.underline() ? "underline" : " ").append(';');
+        }
+        if (font.strikethrough() != null) {
+            page.append("--vb-strikethrough:")
+                    .append(font.strikethrough() ? "line-through" : " ")
+                    .append(';');
+        }
+    }
+
+    private static Font effectiveFont(Font own, Font inherited) {
+        if (own == null) {
+            return inherited;
+        }
+        if (inherited == null) {
+            return own;
+        }
+        return new Font(
+                inherit(own.name(), inherited.name()),
+                inherit(own.size(), inherited.size()),
+                inherit(own.charset(), inherited.charset()),
+                inherit(own.weight(), inherited.weight()),
+                inherit(own.underline(), inherited.underline()),
+                inherit(own.italic(), inherited.italic()),
+                inherit(own.strikethrough(), inherited.strikethrough()));
+    }
+
+    private static <T> T inherit(T own, T inherited) {
+        return own == null ? inherited : own;
+    }
+
+    private static String cssString(String value) {
+        var css = new StringBuilder();
+        value.codePoints()
+                .forEach(
+                        codePoint -> {
+                            if (codePoint == '\''
+                                    || codePoint == '\\'
+                                    || Character.isISOControl(codePoint)) {
+                                css.append('\\').append(Integer.toHexString(codePoint)).append(' ');
+                            } else {
+                                css.appendCodePoint(codePoint);
+                            }
+                        });
+        return css.toString();
     }
 
     private static String pixels(int twips) {

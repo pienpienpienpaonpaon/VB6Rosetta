@@ -28,7 +28,12 @@ h3 { font-size: 1rem; }
 .vb-window .window-body { margin: 0; }
 .vb-canvas { position: relative; }
 .vb-control { position: absolute; box-sizing: border-box; line-height: 1.3; }
+.vb-canvas :is(button, input, textarea, select, option, label, .grid-preview table) { font: inherit; }
+.vb-control > :is(span, button, input, textarea, select, label), .tab-strip button {
+  text-decoration-line: var(--vb-underline, ) var(--vb-strikethrough, );
+}
 .vb-control > button, .vb-control > input[type="text"], .vb-control > input[type="password"],
+.vb-control > input[type="date"],
 .vb-control > select, .vb-control > textarea {
   box-sizing: border-box;
   width: 100%;
@@ -36,8 +41,21 @@ h3 { font-size: 1rem; }
   min-width: 0;
   min-height: 0;
 }
+.vb-control > button {
+  display: block;
+  padding: 0 2px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
 .vb-control > textarea { resize: none; }
 .vb-invisible { opacity: 0.55; outline: 1px dashed #54667a; }
+.vb-menu { position: relative; z-index: 4; }
+.vb-menu ul { margin: 0; padding: 0; list-style-type: none; }
+.vb-menu > ul { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; }
+.vb-menu details > ul { position: absolute; min-width: max-content; background: #ece9d8; padding: 3px; }
+.vb-menu details ul button { width: 100%; text-align: left; }
+.vb-menu summary { cursor: pointer; padding: 1px 5px; }
 .frame-title { position: absolute; z-index: 1; left: 8px; padding: 0 4px; background: #ece9d8; }
 .frame-border { position: absolute; inset: 8px 0 0; border: 1px solid #919da7; border-radius: 3px; }
 .tab-strip { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 2px; }
@@ -52,8 +70,39 @@ h3 { font-size: 1rem; }
   padding: 2px 4px;
   overflow-wrap: anywhere;
 }
-.vb-control > .placeholder { height: 100%; }
-.resource-note { position: absolute; right: 0; bottom: 0; font-size: 11px; }
+.vb-control > .placeholder {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.resource-note { font-size: 11px; }
+.vb-window > .placeholder .resource-note { padding: 0; border: 0; }
+.vb-control > .resource-note {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  max-width: 100%;
+  max-height: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vb-status-bar, .vb-toolbar, .vb-ado {
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.vb-status-bar { margin: 0; }
+.vb-status-bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vb-toolbar { align-items: center; gap: 2px; }
+.vb-toolbar button, .vb-ado button { min-width: 0; min-height: 0; padding-inline: 4px; }
+.vb-toolbar-separator { border-left: 1px solid #919da7; height: 75%; }
+.vb-ado > span { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; }
 table { border-collapse: collapse; background: #fff; }
 .table-wrap > table { width: 100%; }
 th, td { padding: 0.35em 0.65em; border: 1px solid #b6c2d1; text-align: left; }

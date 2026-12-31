@@ -1,12 +1,17 @@
 package vb6rosetta;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -74,6 +79,187 @@ class FormParserTest {
                                         """));
         assertTrue(error.getMessage().startsWith("L4"));
         assertTrue(error.getMessage().contains("BeginProperty"));
+    }
+
+    @Test
+    void preservesTheDesignerBoundsAndExposesTheRuntimeScale() {
+        ScreenIr ir =
+                parse(
+                        """
+                Begin VB.Form Pixels
+                    MDIChild = -1
+                    ScaleMode = 3
+                    ScaleWidth = 280
+                    ScaleLeft = -1.5
+                    Begin VB.Frame Group
+                        Left = 570
+                        Begin VB.Label Caption
+                            Left = 615
+                            Top = 150
+                        End
+                    End
+                End
+                """);
+
+        assertTrue(ir.form().mdiChild());
+        assertEquals(
+                new ScreenIr.RuntimeScale(3, "pixels", "-1.5", null, "280", null),
+                ir.form().runtimeScale());
+        var frame = ir.controls().getFirst();
+        assertEquals(570, frame.boundsTwips().left());
+        assertEquals(
+                new ScreenIr.Bounds(615, 150, null, null),
+                frame.children().getFirst().boundsTwips());
+        assertTrue(ir.meta().warnings().isEmpty());
+    }
+
+    @Test
+    void readsMdiMenusAndReturnsTheFirstOriginalCodeLine() {
+        var parsed =
+                new FormParser()
+                        .parse(
+                                """
+                VERSION 5.00
+                Begin VB.MDIForm Main
+                    Begin VB.Menu File
+                        Caption = "&File"
+                        Begin VB.Menu Recent
+                            Index = 2
+                            Enabled = 0
+                            Visible = False
+                            Checked = True
+                        End
+                    End
+                End
+                Attribute VB_Name = "Main"
+                """
+                                        .lines()
+                                        .toList(),
+                                "main.frm",
+                                null);
+
+        assertEquals(13, parsed.codeStartLine());
+        assertEquals("VB.MDIForm", parsed.screen().form().type());
+        assertTrue(parsed.screen().controls().isEmpty());
+        var menu = parsed.screen().form().menus().getFirst();
+        assertEquals("&File", menu.caption());
+        assertEquals(
+                new ScreenIr.Menu("Recent", "Recent", 2, 5, false, false, true, List.of()),
+                menu.children().getFirst());
+        assertTrue(parsed.screen().meta().warnings().isEmpty());
+    }
+
+    @Test
+    void distinguishesVbaGuidRootFromARegularVb6Form() {
+        var error =
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () ->
+                                parse(
+                                        """
+                VERSION 5.00
+                Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} UserForm1
+                End
+                """));
+
+        assertTrue(error.getMessage().startsWith("L2"));
+        assertTrue(error.getMessage().contains("VBA UserForm"));
+    }
+
+    @Test
+    void distinguishesTabAvailabilityMemberStateAndInactivePaneBookkeeping() {
+        ScreenIr ir =
+                parse(
+                        """
+                Begin VB.Form Sample
+                    Begin TabDlg.SSTab Pages
+                        Tabs = 3
+                        Width = 5000
+                        Tab(0).ControlEnabled = -1
+                        Tab(0).Control(0) = "Locked"
+                        Tab(0).Control(0).Enabled = 0
+                        Tab(1).ControlEnabled = 0
+                        Tab(1).Control(0) = "Available"
+                        Tab(1).Control(0).Enabled = True
+                        TabEnabled(2) = 0
+                        Tab(2).Control(0) = "Unavailable"
+                        Begin VB.TextBox Locked
+                            Left = 120
+                        End
+                        Begin VB.TextBox Available
+                            Left = -74760
+                        End
+                        Begin VB.TextBox Unavailable
+                            Left = -74600
+                        End
+                    End
+                End
+                """);
+
+        var tabs = ir.controls().getFirst();
+        assertEquals(List.of(true, true, false), tabs.tabs().enabled());
+        assertTrue(tabs.tabs().savedControlEnabled().get(0));
+        assertFalse(tabs.tabs().savedControlEnabled().get(1));
+        assertNull(tabs.tabs().savedControlEnabled().get(2));
+        assertFalse(tabs.children().getFirst().tabMemberEnabled());
+        assertFalse(tabs.children().getFirst().previewEnabled());
+        assertTrue(tabs.children().get(1).previewEnabled());
+        assertEquals(240, tabs.children().get(1).boundsTwips().left());
+        assertFalse(tabs.children().getLast().previewEnabled());
+    }
+
+    @Test
+    void tracksPresentAndMissingFrxAndResolvesLocalDataBindings(@TempDir Path directory)
+            throws IOException {
+        Files.write(directory.resolve("Assets.FRX"), new byte[0]);
+        String source =
+                """
+                Begin VB.Form Sample
+                    Icon = "assets.frx":0000
+                    Begin VB.ComboBox Choice
+                        List = "missing.frx":&H001A
+                        DataSource = "Sample.Lookup"
+                        DataField = "Item"
+                    End
+                    Begin VB.TextBox Broken
+                        DataSource = "Other.Lookup"
+                    End
+                    Begin MSAdodcLib.Adodc lookup
+                        BeginProperty Font
+                            Name = "ＭＳ Ｐゴシック"
+                            Size = 9.5
+                            Weight = 700
+                            Italic = -1
+                        EndProperty
+                    End
+                End
+                """;
+        var parsed =
+                new FormParser()
+                        .parse(
+                                source.lines().toList(),
+                                "Sample.frm",
+                                directory.resolve("Sample.frm"));
+        ScreenIr ir = parsed.screen();
+        var choice = ir.controls().getFirst();
+        var ado = ir.controls().getLast();
+
+        assertEquals(
+                new ScreenIr.ResourceReference("icon", "assets.frx", "0000", 2, true),
+                ir.form().resourceReferences().getFirst());
+        assertEquals(
+                new ScreenIr.ResourceReference("list", "missing.frx", "&H001A", 4, false),
+                choice.resourceReferences().getFirst());
+        assertEquals(
+                new ScreenIr.DataBinding(
+                        "Sample.Lookup", "Item", 5, "lookup", "MSAdodcLib.Adodc", 11),
+                choice.dataBinding());
+        assertNull(ir.controls().get(1).dataBinding().target());
+        assertEquals(new ScreenIr.Font("ＭＳ Ｐゴシック", 9.5, null, 700, null, true, null), ado.font());
+        assertEquals(
+                List.of(2, 4, 9),
+                ir.meta().warnings().stream().map(ScreenIr.Warning::line).toList());
+        assertTrue(ir.meta().warnings().get(1).message().contains("見つかりません"));
     }
 
     private static ScreenIr parse(String source) {

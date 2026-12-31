@@ -9,20 +9,21 @@ function selectTab(tab, tabs) {
 
 for (const tabList of document.querySelectorAll("[role=tablist]")) {
   const tabs = [...tabList.querySelectorAll(":scope > [role=tab]")];
-  for (const [index, tab] of tabs.entries()) {
+  const enabled = tabs.filter(tab => !tab.disabled);
+  for (const [index, tab] of enabled.entries()) {
     tab.addEventListener("click", () => selectTab(tab, tabs));
     tab.addEventListener("keydown", (event) => {
       let target;
       switch (event.key) {
-        case "ArrowRight": target = (index + 1) % tabs.length; break;
-        case "ArrowLeft": target = (index + tabs.length - 1) % tabs.length; break;
+        case "ArrowRight": target = (index + 1) % enabled.length; break;
+        case "ArrowLeft": target = (index + enabled.length - 1) % enabled.length; break;
         case "Home": target = 0; break;
-        case "End": target = tabs.length - 1; break;
+        case "End": target = enabled.length - 1; break;
         default: return;
       }
       event.preventDefault();
-      selectTab(tabs[target], tabs);
-      tabs[target].focus();
+      selectTab(enabled[target], tabs);
+      enabled[target].focus();
     });
   }
 }

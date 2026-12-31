@@ -111,7 +111,7 @@ class DocgenTest {
     }
 
     @Test
-    void keepsUncertainCoordinatesInTheItemListWithAWarning() throws IOException {
+    void rendersDesignerBoundsWithACustomRuntimeScale() throws IOException {
         Path input =
                 Files.writeString(
                         temp.resolve("scale.frm"),
@@ -130,17 +130,17 @@ class DocgenTest {
         Result result = run("--input", input.toString(), "--output", output.toString());
         assertEquals(0, result.code(), result.error());
         String html = Files.readString(output.resolve("html/scale.html"));
-        assertTrue(html.contains("12, 43 / 77 × 8（元の値）"));
-        assertTrue(html.contains("L2 Form1"));
-        assertFalse(html.contains("data-control=\"Label1\""));
+        assertTrue(html.contains("12, 43 / 77 × 8 twips"));
+        assertTrue(html.contains("data-control=\"Label1\" style=\"left:0.800px;"));
+        JsonNode ir = JSON.readTree(output.resolve("ir/scale.ir.json").toFile());
+        assertEquals("user", ir.at("/form/runtimeScale/unit").asText());
     }
 
     @Test
     void providesHelpAndRejectsUnsupportedArguments() {
         assertEquals(0, run("--help").code());
-        assertEquals(2, run("--input", "project.vbp", "--output", "out").code());
-        assertEquals(
-                2, run("--input", "screen.frm", "--output", "out", "--targets", "wpf-xaml").code());
+        assertEquals(2, run("--input", "readme.txt", "--output", "out").code());
+        assertEquals(2, run("--input", "screen.frm", "--output", "out", "--targets", "pdf").code());
         assertEquals(
                 2, run("--input", "screen.frm", "--output", "out", "--encoding", "ascii").code());
     }

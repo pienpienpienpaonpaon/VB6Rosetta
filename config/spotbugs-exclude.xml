@@ -6,4 +6,9 @@
         <Method name="write" params="vb6rosetta.ScreenIr,java.nio.file.Path"/>
         <Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/>
     </Match>
+    <Match>
+        <Class name="vb6rosetta.ProjectIndex"/>
+        <Method name="write" params="java.nio.file.Path,vb6rosetta.ProjectReport"/>
+        <Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/>
+    </Match>
 </FindBugsFilter>

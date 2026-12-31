@@ -1,5 +1,6 @@
 package vb6rosetta;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -73,6 +74,127 @@ class HtmlRendererTest {
         assertFalse(html.contains("data-control=\"Unpositioned\""));
         assertTrue(html.contains("<th scope=\"row\">Unpositioned</th>"));
         assertTrue(html.contains("<p>警告なし</p>"));
+    }
+
+    @Test
+    void rendersMdiMenusFontsMnemonicsAndStaticOcxPreviews(@TempDir Path directory)
+            throws IOException {
+        String html =
+                render(
+                        """
+                Begin VB.MDIForm Main
+                    BeginProperty Font
+                        Name = "Arial"
+                        Size = 11.25
+                    EndProperty
+                    Begin VB.Menu File
+                        Caption = "&File"
+                        Begin VB.Menu Exit
+                            Caption = "E&xit"
+                        End
+                    End
+                    Begin VB.CommandButton Submit
+                        Caption = "照会 &検索 && 保存"
+                        Left = 150
+                        Width = 600
+                        Height = 330
+                        BeginProperty Font
+                            Name = "ＭＳ Ｐゴシック"
+                            Weight = 700
+                            Underline = -1
+                        EndProperty
+                    End
+                    Begin MSComCtl2.DTPicker Date1
+                        Left = 1450
+                        CurrentDate = 45292
+                    End
+                    Begin MSComctlLib.StatusBar Status1
+                        Left = 0
+                        BeginProperty Panels
+                            BeginProperty Panel1
+                                TextSave = "Ready <Next>"
+                            EndProperty
+                        EndProperty
+                    End
+                    Begin MSComctlLib.Toolbar Toolbar1
+                        Left = 0
+                        BeginProperty Buttons
+                            BeginProperty Button1
+                                Caption = "&Save"
+                                Enabled = 0
+                            EndProperty
+                        EndProperty
+                    End
+                    Begin MSAdodcLib.Adodc Records
+                        Left = 0
+                    End
+                    Begin VB.TextBox Bound
+                        Left = 450
+                        DataField = "Name"
+                        DataSource = "Records"
+                    End
+                End
+                """,
+                        directory);
+
+        assertTrue(html.contains("<summary accesskey=\"F\"><u>F</u>ile</summary>"));
+        assertTrue(html.contains("<button type=\"button\" accesskey=\"x\">E<u>x</u>it</button>"));
+        assertTrue(
+                html.contains(
+                        "font-family:&#39;Arial&#39;, Meiryo, sans-serif;font-size:11.25pt;"));
+        assertTrue(html.contains("width:40.000px;height:22.000px;font-family:&#39;ＭＳ Ｐゴシック&#39;"));
+        assertTrue(html.contains("font-weight:700;--vb-underline:underline;"));
+        assertTrue(html.contains("accesskey=\"検\">照会 <u>検</u>索 &amp; 保存</button>"));
+        assertTrue(
+                html.contains("type=\"date\" aria-label=\"Date1\" value=\"2024-01-01\" readonly"));
+        assertTrue(html.contains("<span class=\"status-bar-field\">Ready &lt;Next&gt;</span>"));
+        assertTrue(html.contains("accesskey=\"S\" disabled><u>S</u>ave</button>"));
+        assertTrue(html.contains("class=\"vb-ado\" aria-label=\"Records\""));
+        assertTrue(html.contains("Records / Name (L"));
+    }
+
+    @Test
+    void preservesTabStatesInTheMarkupForTabSwitching(@TempDir Path directory) throws IOException {
+        String html =
+                render(
+                        """
+                Begin VB.Form Sample
+                    Begin TabDlg.SSTab Pages
+                        Left = 0
+                        Width = 5000
+                        Tabs = 3
+                        TabCaption(1) = "&Next"
+                        TabCaption(2) = "Blocked"
+                        TabEnabled(2) = 0
+                        Tab(1).ControlEnabled = 0
+                        Tab(1).Control(0) = "Locked"
+                        Tab(1).Control(0).Enabled = 0
+                        Tab(1).Control(1) = "Available"
+                        Begin VB.TextBox Locked
+                            Left = -74760
+                        End
+                        Begin VB.TextBox Available
+                            Left = -74520
+                        End
+                    End
+                End
+                """,
+                        directory);
+
+        assertTrue(html.contains("tabindex=\"-1\" accesskey=\"N\"><u>N</u>ext</button>"));
+        assertTrue(html.contains("tabindex=\"-1\" disabled>Blocked</button>"));
+        assertTrue(
+                html.contains(
+                        "id=\"screen-2-panel-1\" aria-labelledby=\"screen-2-tab-1\" hidden>"));
+        assertTrue(html.contains("data-control=\"Locked\" style=\"left:16.000px;\""));
+        assertTrue(html.contains("aria-label=\"Locked\" value=\"\" readonly disabled>"));
+        assertTrue(html.contains("aria-label=\"Available\" value=\"\" readonly>"));
+    }
+
+    @Test
+    void decodesEscapedAmpersandsAndPreservesWhitespaceAmpersands() {
+        assertEquals(new VbCaption("A & B & C &", null, -1), VbCaption.parse("A & B && C &"));
+        assertEquals(new VbCaption("未登録", "登", 1), VbCaption.parse("未&登録"));
     }
 
     private static String render(String form, Path directory) throws IOException {

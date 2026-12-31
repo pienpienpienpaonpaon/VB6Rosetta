@@ -1,6 +1,6 @@
 # VB6Rosetta
 
-VB6 の単一フォームを読み取り、画面単位の IR JSON とオフラインで閲覧できる HTML 設計書を生成する CLI です。
+VB6 のフォームとプロジェクトを読み取り、画面単位の IR JSON、オフライン HTML 設計書、WPF XAML の叩き台、ロジック Markdown を生成する CLI です。
 
 ## Java の開発
 
@@ -50,6 +50,19 @@ docker run --rm --network none `
 
 出力先の `html/frmSample.html` をブラウザーで開きます。`ir/frmSample.ir.json` に解析結果があり、`assets/` と一緒に出力ディレクトリごと移動できます。入力の既定文字コードは `cp932` です。付属サンプルは編集しやすい UTF-8 で保存し、自動テストでも CP932・CRLF に変換して確認します。
 
+## プロジェクト変換
+
+プロジェクトを変換するときは、同じ Docker コマンドの `--input` に `.vbp` を指定します。入力ディレクトリにはフォームと、プロジェクトから相対パスで参照するモジュールやクラスを揃えます。
+
+| オプション | 指定値と動作 |
+| --- | --- |
+| `--encoding` | `cp932`（既定）、`utf-8`、`windows-1252`、`gbk` |
+| `--mode` | `hybrid`（既定）は AST で解析し、構文エラー時に正規表現で補完。`strict` は AST の診断を記録。`regex` は正規表現で抽出。 |
+| `--targets` | `html-xp,wpf-xaml,logic-md` の中からカンマ区切りで指定。単体フォームの既定は `html-xp`、プロジェクトの既定は 3 種類。 |
+| `--include-source` | ロジック Markdown に元コードを掲載。既定は元行番号を記載。 |
+
+画面定義を読めたフォームはすべて IR を生成します。プロジェクトで `html-xp` を指定すると `index.html` から画面や遷移を確認できます。一部の参照先が読めない場合も解析できたファイルの生成を続け、失敗を `report.json` に記録して終了コード 1 を返します。プロジェクトのディレクトリ外を指す参照はエラーとして記録します。
+
 ## VB6 サンプルの回帰テスト
 
 `mvn test` には、CP932・CRLF で保存した正常フォームと異常フォームのテストが含まれます。SSTab の所属と座標、コントロール配列、日本語の文字、未知の OCX の診断を確認します。公開ソースの再検証では固定コミットを使います。[サンプル一覧](./scripts/public-samples.json)
@@ -69,15 +82,15 @@ mvn '-Dvb6.samples.root=testdata/repos' '-Dtest=PublicSampleTest' test
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/Test-PublicSamples.ps1 -Image vb6-docgen:phase1
 ```
 
-JUnit はサンプルのフォーム名、キャプション、HTML のローカル資産を照合します。Docker のスクリプトは版を確認して許可拡張子のファイルだけを隔離し、読み取り専用の入力と `--network none` で CLI を実行します。現行 CLI が `windows-1252` や GBK を拒否した場合は、その終了結果を表示し、作業用コピーを UTF-8 に変換して再実行します。出力は `target/public-samples/` に保存されます。[検証結果](./doc/task/2026-12-31-vb6-sample-validation/実施ログ.md)・[修正計画](./doc/task/2026-12-31-vb6-sample-validation/計画.md)
+JUnit は代表フォームとプロジェクトを変換し、キャプション、ローカル資産、画面遷移とコード解析結果を照合します。Docker のスクリプトは版を確認して許可拡張子のファイルだけを隔離し、読み取り専用の入力と `--network none` で CLI を実行します。出力は `target/public-samples/` に保存されます。[検証結果](./doc/task/2026-12-31-vb6-sample-validation/実施ログ.md)・[修正計画](./doc/task/2026-12-31-vb6-sample-validation/計画.md)
 
-## Phase 1 の解析範囲
+## 解析範囲
 
-画面定義から標準コントロール、フレーム、`SSTab`、グリッドの基本情報を抽出します。HTML に画面項目一覧と解析警告を表示し、未対応 OCX と `.frx` 参照は画面上に注記を載せます。単位を確定できない座標の元の値は画面項目一覧で確認できます。印刷時は選択中のレイアウトに加えて、タブ別の詳細を表示します。
-
-今後の対象には、VB6 コード解析、ロジック仕様書、`.vbp` 一括変換、WPF XAML があります。[構想設計書](./vb6画面-設計書再生成ツール-構想設計書.md)
+画面定義から標準コントロール、MDI メニュー、`SSTab`、グリッド、データバインドを抽出します。コード解析はイベント、プロシージャ、画面遷移、動的 UI、外部 I/O と移植上の注意を元行番号とともに記録します。未対応 OCX と `.frx` の代替表示は HTML と XAML に明記し、XAML の移植課題は `xaml/xaml_migration_report.md` で確認できます。[構想設計書](./vb6画面-設計書再生成ツール-構想設計書.md)
 
 ## 使用する依存資産
+
+- ProLeap VB6 Parser の MIT ライセンスの文法をコミット `53e7b5c5754d108225be5a925026d3608c6abe75` に固定し、ANTLR 4.13.2（BSD 3-Clause）で Java の構文解析器を生成します。[ProLeap の取得元](https://github.com/uwol/proleap-vb6-parser/tree/53e7b5c5754d108225be5a925026d3608c6abe75)・[ANTLR](https://www.antlr.org/license.html)
 
 - Java 21 の Eclipse Temurin と Maven 3.9.13 のコンテナを使用します。[Eclipse Temurin イメージ](https://adoptium.net/installation/containers/)・[Maven イメージ](https://hub.docker.com/_/maven)
 - JSON の読み書きに Jackson Databind 2.21.4（Apache License 2.0）、自動テストに JUnit Jupiter 5.13.4（EPL 2.0）を使用します。[Jackson Databind](https://central.sonatype.com/artifact/com.fasterxml.jackson.core/jackson-databind/2.21.4)・[JUnit Jupiter](https://central.sonatype.com/artifact/org.junit.jupiter/junit-jupiter/5.13.4)

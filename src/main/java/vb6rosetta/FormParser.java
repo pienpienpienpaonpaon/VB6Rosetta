@@ -1,5 +1,9 @@
 package vb6rosetta;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -12,18 +16,31 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import vb6rosetta.ScreenIr.Bounds;
 import vb6rosetta.ScreenIr.Control;
+import vb6rosetta.ScreenIr.DataBinding;
+import vb6rosetta.ScreenIr.Font;
+import vb6rosetta.ScreenIr.Menu;
+import vb6rosetta.ScreenIr.PropertyBlock;
+import vb6rosetta.ScreenIr.ResourceReference;
 import vb6rosetta.ScreenIr.Tabs;
 import vb6rosetta.ScreenIr.Warning;
 
 final class FormParser {
     private static final Pattern BEGIN = Pattern.compile("(?i)Begin\\s+([^\\s=]+)\\s+([^\\s=]+)");
+    private static final Pattern BEGIN_PROPERTY =
+            Pattern.compile("(?i)BeginProperty\\s+([^\\s=]+)(?:\\s+.*)?");
+    private static final Pattern VBA_ROOT = Pattern.compile("(?i)\\{[0-9a-f-]{36}\\}");
     private static final Pattern PROPERTY = Pattern.compile("([^\\s=]+)\\s*=\\s*(.*)");
     private static final Pattern TAB_MEMBER =
-            Pattern.compile("tab\\((\\d+)\\)\\.control\\(\\d+\\)");
+            Pattern.compile("tab\\((\\d+)\\)\\.control\\((\\d+)\\)(\\.enabled)?");
     private static final Pattern TAB_CAPTION = Pattern.compile("tabcaption\\((\\d+)\\)");
+    private static final Pattern TAB_ENABLED =
+            Pattern.compile("tabenabled\\((\\d+)\\)|tab\\((\\d+)\\)\\.enabled");
+    private static final Pattern TAB_CONTAINER_ENABLED =
+            Pattern.compile("tab\\((\\d+)\\)\\.controlenabled");
     private static final Pattern RESOURCE =
-            Pattern.compile("(?i)\"(?:[^\"]|\"\")+\\.frx\"\\s*:\\s*&?H?[0-9a-f]+");
+            Pattern.compile("(?i)\"((?:[^\"]|\"\")+\\.frx)\"\\s*:\\s*((?:&?H)?[0-9a-f]+)&?");
     private static final String SSTAB = "tabdlg.sstab";
+    private static final String MENU = "vb.menu";
     private static final int TAB_SHIFT = 75_000;
     private static final int MAX_TABS = 256;
     static final Set<String> RENDERED_TYPES =
@@ -36,21 +53,32 @@ final class FormParser {
                     "vb.combobox",
                     "vb.frame",
                     SSTAB,
-                    "msflexgridlib.msflexgrid");
+                    "msflexgridlib.msflexgrid",
+                    "mscomctl2.dtpicker",
+                    "mscomctllib.statusbar",
+                    "mscomctllib.toolbar",
+                    "msadodclib.adodc");
 
     ScreenIr parse(List<String> lines, String sourceName) {
+        return parse(lines, sourceName, null).screen();
+    }
+
+    ParsedForm parse(List<String> lines, String sourceName, Path sourceFile) {
         List<Warning> warnings = new ArrayList<>();
-        Node root = readHeader(lines, warnings);
+        Header header = readHeader(lines, warnings);
+        Node root = header.root();
+        var context = new FormContext(root, sourceFile, warnings);
         String scale = root.value("scalemode");
         Integer scaleMode = scale == null ? Integer.valueOf(1) : integer(scale);
-        boolean twips = Integer.valueOf(1).equals(scaleMode);
-        if (!twips) {
+        String unit = scaleUnit(scaleMode);
+        if (unit == null) {
             warnings.add(
                     new Warning(
                             root.propertyLine("scalemode"),
                             root.name,
-                            "ScaleMode の座標単位を確定できないため、直下の配置は項目一覧で確認してください。"));
+                            "実行時の ScaleMode を識別できません — " + scale));
         }
+        List<ResourceReference> resources = findResources(root, context);
         var form =
                 new ScreenIr.Form(
                         root.name,
@@ -58,17 +86,35 @@ final class FormParser {
                         scaleMode,
                         root.number("clientwidth"),
                         root.number("clientheight"),
-                        findResources(root, warnings));
+                        resourceProperties(resources),
+                        root.type,
+                        Boolean.TRUE.equals(root.flag("mdichild")),
+                        new ScreenIr.RuntimeScale(
+                                scaleMode,
+                                unit,
+                                root.value("scaleleft"),
+                                root.value("scaletop"),
+                                root.value("scalewidth"),
+                                root.value("scaleheight")),
+                        font(root),
+                        root.children.stream()
+                                .filter(child -> MENU.equals(child.typeKey()))
+                                .map(FormParser::toMenu)
+                                .toList(),
+                        resources);
         var controls =
                 root.children.stream()
-                        .map(child -> toControl(child, twips, null, 0, warnings))
+                        .filter(child -> !MENU.equals(child.typeKey()))
+                        .map(child -> toControl(child, null, 0, null, true, context))
                         .toList();
-        return new ScreenIr(new ScreenIr.Meta(sourceName, List.copyOf(warnings)), form, controls);
+        var screen =
+                new ScreenIr(new ScreenIr.Meta(sourceName, List.copyOf(warnings)), form, controls);
+        return new ParsedForm(screen, header.codeStartLine());
     }
 
-    private Node readHeader(List<String> lines, List<Warning> warnings) {
+    private Header readHeader(List<String> lines, List<Warning> warnings) {
         Deque<Node> controls = new ArrayDeque<>();
-        int propertyDepth = 0;
+        Deque<Block> blocks = new ArrayDeque<>();
         for (int offset = 0; offset < lines.size(); offset++) {
             int lineNumber = offset + 1;
             String line = stripComment(lines.get(offset)).strip();
@@ -77,15 +123,29 @@ final class FormParser {
             }
             String keyword = line.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
             if ("beginproperty".equals(keyword) && !controls.isEmpty()) {
-                propertyDepth++;
+                var declaration = BEGIN_PROPERTY.matcher(line);
+                if (!declaration.matches()) {
+                    throw new IllegalArgumentException(
+                            "L%d — BeginProperty の定義を読み取れません。".formatted(lineNumber));
+                }
+                var block = new Block(declaration.group(1), lineNumber);
+                if (blocks.isEmpty()) {
+                    controls.peek().blocks.add(block);
+                } else {
+                    blocks.peek().children.add(block);
+                }
+                blocks.push(block);
                 continue;
             }
-            if (propertyDepth != 0) {
+            if (!blocks.isEmpty()) {
                 if ("endproperty".equals(keyword)) {
-                    propertyDepth--;
+                    blocks.pop();
                 } else if ("end".equals(keyword) && "end".equalsIgnoreCase(line)) {
                     throw new IllegalArgumentException(
                             "L%d — BeginProperty の閉じ位置を確定できません。".formatted(lineNumber));
+                } else {
+                    readProperty(
+                            line, lineNumber, blocks.peek().properties, controls.peek(), warnings);
                 }
                 continue;
             }
@@ -97,9 +157,14 @@ final class FormParser {
                 }
                 Node node = new Node(declaration.group(1), declaration.group(2), lineNumber);
                 if (controls.isEmpty()) {
-                    if (!"vb.form".equals(node.typeKey())) {
+                    if (VBA_ROOT.matcher(node.type).matches()) {
                         throw new IllegalArgumentException(
-                                "L%d — ルートは VB.Form を指定してください。".formatted(lineNumber));
+                                "L%d — VBA UserForm の GUID 形式ルートは対象外です。".formatted(lineNumber));
+                    }
+                    if (!"vb.form".equals(node.typeKey()) && !"vb.mdiform".equals(node.typeKey())) {
+                        throw new IllegalArgumentException(
+                                "L%d — ルートは VB.Form または VB.MDIForm を指定してください。"
+                                        .formatted(lineNumber));
                     }
                 } else {
                     controls.peek().children.add(node);
@@ -116,47 +181,59 @@ final class FormParser {
             if ("end".equalsIgnoreCase(line)) {
                 Node node = controls.pop();
                 if (controls.isEmpty()) {
-                    return node;
+                    return new Header(node, lineNumber + 1);
                 }
                 continue;
             }
             Node current = controls.peek();
-            var property = PROPERTY.matcher(line);
-            if (property.matches()) {
-                String key = property.group(1).toLowerCase(Locale.ROOT);
-                current.properties.put(key, new Property(property.group(2), lineNumber));
-            } else {
-                warnings.add(new Warning(lineNumber, current.name, "画面プロパティを読み取れません。"));
-            }
+            readProperty(line, lineNumber, current.properties, current, warnings);
         }
         if (!controls.isEmpty()) {
             throw new IllegalArgumentException(
                     "L%d — フォーム定義の対応する End が見つかりません。".formatted(controls.getLast().line));
         }
-        throw new IllegalArgumentException("VB.Form の画面定義が見つかりません。");
+        throw new IllegalArgumentException("VB.Form または VB.MDIForm の画面定義が見つかりません。");
+    }
+
+    private void readProperty(
+            String line,
+            int lineNumber,
+            Map<String, Property> properties,
+            Node control,
+            List<Warning> warnings) {
+        var property = PROPERTY.matcher(line);
+        if (property.matches()) {
+            String key = property.group(1).toLowerCase(Locale.ROOT);
+            properties.put(key, new Property(property.group(2), lineNumber));
+        } else {
+            warnings.add(new Warning(lineNumber, control.name, "画面プロパティを読み取れません。"));
+        }
     }
 
     private Control toControl(
-            Node node, boolean twips, Integer tabPage, int leftAdjustment, List<Warning> warnings) {
+            Node node,
+            Integer tabPage,
+            int leftAdjustment,
+            Boolean memberEnabled,
+            boolean parentEnabled,
+            FormContext context) {
         String type = node.typeKey();
+        List<Warning> warnings = context.warnings;
         if (!RENDERED_TYPES.contains(type)) {
             warnings.add(new Warning(node.line, node.name, "未対応のコントロール型 — " + node.type));
         }
-        List<String> resources = findResources(node, warnings);
-        var properties = new LinkedHashMap<String, String>();
-        node.properties.forEach((key, property) -> properties.put(key, unquote(property.value())));
+        List<ResourceReference> resources = findResources(node, context);
         Integer left = node.number("left");
         if (left != null) {
             left += leftAdjustment;
         }
-        Bounds bounds =
-                twips
-                        ? new Bounds(
-                                left,
-                                node.number("top"),
-                                node.number("width"),
-                                node.number("height"))
-                        : null;
+        var bounds =
+                new Bounds(left, node.number("top"), node.number("width"), node.number("height"));
+        Boolean enabled = node.flag("enabled");
+        boolean previewEnabled =
+                parentEnabled
+                        && !Boolean.FALSE.equals(enabled)
+                        && !Boolean.FALSE.equals(memberEnabled);
         Tabs tabs = null;
         List<Control> children;
         if (SSTAB.equals(type)) {
@@ -164,26 +241,25 @@ final class FormParser {
             tabs = layout.tabs();
             children = new ArrayList<>();
             for (Node child : node.children) {
-                Integer page = layout.members().get(child.key());
-                if (page == null) {
+                TabMember member = layout.members().get(child.key());
+                Integer page = member == null ? null : member.page();
+                if (member == null) {
                     warnings.add(new Warning(child.line, child.name, "SSTab の所属ページを特定できません。"));
                 }
+                int ownPage = page == null ? tabs.activePage() : page;
                 children.add(
                         toControl(
                                 child,
-                                true,
                                 page,
                                 tabAdjustment(node, child, page, tabs.activePage()),
-                                warnings));
+                                member == null ? null : layout.memberEnabled().get(member),
+                                previewEnabled && tabs.enabled().get(ownPage),
+                                context));
             }
         } else {
-            boolean childTwips =
-                    "vb.frame".equals(type)
-                            || (twips && node.value("scalemode") == null)
-                            || Integer.valueOf(1).equals(node.number("scalemode"));
             children =
                     node.children.stream()
-                            .map(child -> toControl(child, childTwips, null, 0, warnings))
+                            .map(child -> toControl(child, null, 0, null, previewEnabled, context))
                             .toList();
         }
         return new Control(
@@ -194,10 +270,17 @@ final class FormParser {
                 node.number("tabindex"),
                 tabPage,
                 bounds,
-                properties,
+                rawProperties(node.properties),
                 tabs,
+                resourceProperties(resources),
+                children,
+                font(node),
+                enabled,
+                memberEnabled,
+                previewEnabled,
                 resources,
-                children);
+                dataBinding(node, context),
+                node.blocks.stream().map(FormParser::toBlock).toList());
     }
 
     private int tabAdjustment(Node tab, Node child, Integer page, int activePage) {
@@ -212,12 +295,15 @@ final class FormParser {
         }
         // An inactive page stores a left position shifted by -75000 twips.
         // Require the restored position to be within one panel width of zero.
-        return Math.abs(rawLeft + TAB_SHIFT) <= width ? TAB_SHIFT : 0;
+        return Math.abs((long) rawLeft + TAB_SHIFT) <= width ? TAB_SHIFT : 0;
     }
 
     private TabLayout tabLayout(Node node, List<Warning> warnings) {
         Map<Integer, String> labels = new HashMap<>();
-        Map<String, Integer> members = new HashMap<>();
+        Map<String, TabMember> members = new HashMap<>();
+        Map<TabMember, Boolean> memberEnabled = new HashMap<>();
+        Map<Integer, Boolean> pageEnabled = new HashMap<>();
+        Map<Integer, Boolean> savedControlEnabled = new HashMap<>();
         Set<String> children = Set.copyOf(node.children.stream().map(Node::key).toList());
         Integer declaredTabs = node.number("tabs");
         int count = declaredTabs == null ? 1 : Math.clamp(declaredTabs, 1, MAX_TABS);
@@ -229,11 +315,22 @@ final class FormParser {
         for (var entry : node.properties.entrySet()) {
             var caption = TAB_CAPTION.matcher(entry.getKey());
             var member = TAB_MEMBER.matcher(entry.getKey());
+            var enabled = TAB_ENABLED.matcher(entry.getKey());
+            var container = TAB_CONTAINER_ENABLED.matcher(entry.getKey());
             boolean isCaption = caption.matches();
-            if (!isCaption && !member.matches()) {
+            boolean isMember = member.matches();
+            boolean isEnabled = enabled.matches();
+            boolean isContainer = container.matches();
+            if (!isCaption && !isMember && !isEnabled && !isContainer) {
                 continue;
             }
-            Integer page = integer(isCaption ? caption.group(1) : member.group(1));
+            String number =
+                    isCaption
+                            ? caption.group(1)
+                            : isMember
+                                    ? member.group(1)
+                                    : isContainer ? container.group(1) : enabled.group(1);
+            Integer page = integer(number != null ? number : enabled.group(2));
             int line = entry.getValue().line();
             if (page == null || page >= MAX_TABS) {
                 warnings.add(new Warning(line, node.name, "対応範囲外のタブ番号です。"));
@@ -243,13 +340,22 @@ final class FormParser {
             String value = unquote(entry.getValue().value());
             if (isCaption) {
                 labels.put(page, value);
+            } else if (isEnabled) {
+                pageEnabled.put(page, flag(value));
+            } else if (isContainer) {
+                savedControlEnabled.put(page, flag(value));
             } else {
+                var position = new TabMember(page, member.group(2));
+                if (member.group(3) != null) {
+                    memberEnabled.put(position, flag(value));
+                    continue;
+                }
                 String controlKey = key(value);
                 if (!children.contains(controlKey)) {
                     warnings.add(new Warning(line, node.name, "所属コントロールが見つかりません — " + value));
                 } else {
-                    Integer previous = members.putIfAbsent(controlKey, page);
-                    if (previous != null && !previous.equals(page)) {
+                    TabMember previous = members.putIfAbsent(controlKey, position);
+                    if (previous != null && previous.page() != page) {
                         warnings.add(new Warning(line, node.name, "所属ページが重複しています — " + value));
                     }
                 }
@@ -258,23 +364,173 @@ final class FormParser {
         Integer selected = node.number("tab");
         int active = selected != null && selected >= 0 && selected < count ? selected : 0;
         List<String> captions = new ArrayList<>(count);
+        List<Boolean> enabled = new ArrayList<>(count);
+        List<Boolean> saved = new ArrayList<>(count);
         for (int page = 0; page < count; page++) {
             captions.add(labels.getOrDefault(page, "タブ " + (page + 1)));
+            enabled.add(!Boolean.FALSE.equals(pageEnabled.get(page)));
+            saved.add(savedControlEnabled.get(page));
         }
-        return new TabLayout(new Tabs(active, captions), members);
+        return new TabLayout(new Tabs(active, captions, enabled, saved), members, memberEnabled);
     }
 
-    private List<String> findResources(Node node, List<Warning> warnings) {
-        List<String> resources = new ArrayList<>();
-        node.properties.forEach(
+    private static String scaleUnit(Integer mode) {
+        if (mode == null) {
+            return null;
+        }
+        return switch (mode) {
+            case 0 -> "user";
+            case 1 -> "twips";
+            case 2 -> "points";
+            case 3 -> "pixels";
+            case 4 -> "characters";
+            case 5 -> "inches";
+            case 6 -> "millimeters";
+            case 7 -> "centimeters";
+            default -> null;
+        };
+    }
+
+    private static Menu toMenu(Node node) {
+        return new Menu(
+                node.name,
+                node.text("caption", node.name),
+                node.number("index"),
+                node.line,
+                node.flag("enabled"),
+                node.flag("visible"),
+                node.flag("checked"),
+                node.children.stream()
+                        .filter(child -> MENU.equals(child.typeKey()))
+                        .map(FormParser::toMenu)
+                        .toList());
+    }
+
+    private static Font font(Node node) {
+        for (Block block : node.blocks) {
+            if (block.name.equalsIgnoreCase("font")) {
+                var props = rawProperties(block.properties);
+                return new Font(
+                        props.get("name"),
+                        positiveDecimal(props.get("size")),
+                        integer(props.get("charset")),
+                        integer(props.get("weight")),
+                        flag(props.get("underline")),
+                        flag(props.get("italic")),
+                        flag(props.get("strikethrough")));
+            }
+        }
+        return null;
+    }
+
+    private static Double positiveDecimal(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            double parsed = Double.parseDouble(value);
+            return Double.isFinite(parsed) && parsed > 0 ? parsed : null;
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+
+    private static Map<String, String> rawProperties(Map<String, Property> properties) {
+        var raw = new LinkedHashMap<String, String>();
+        properties.forEach((key, property) -> raw.put(key, unquote(property.value())));
+        return raw;
+    }
+
+    private static PropertyBlock toBlock(Block block) {
+        return new PropertyBlock(
+                block.name,
+                block.line,
+                rawProperties(block.properties),
+                block.children.stream().map(FormParser::toBlock).toList());
+    }
+
+    private List<ResourceReference> findResources(Node node, FormContext context) {
+        List<ResourceReference> resources = new ArrayList<>();
+        findResources(node, node.properties, "", context, resources);
+        for (Block block : node.blocks) {
+            findBlockResources(node, block, "", context, resources);
+        }
+        return resources;
+    }
+
+    private void findBlockResources(
+            Node node,
+            Block block,
+            String prefix,
+            FormContext context,
+            List<ResourceReference> resources) {
+        String blockPrefix = prefix + block.name + ".";
+        findResources(node, block.properties, blockPrefix, context, resources);
+        for (Block child : block.children) {
+            findBlockResources(node, child, blockPrefix, context, resources);
+        }
+    }
+
+    private void findResources(
+            Node node,
+            Map<String, Property> properties,
+            String prefix,
+            FormContext context,
+            List<ResourceReference> resources) {
+        properties.forEach(
                 (key, property) -> {
-                    if (RESOURCE.matcher(property.value()).matches()) {
-                        resources.add(key);
-                        warnings.add(
-                                new Warning(property.line(), node.name, "FRX 参照を代替表示します — " + key));
+                    var resource = RESOURCE.matcher(property.value());
+                    if (resource.matches()) {
+                        String name = resource.group(1).replace("\"\"", "\"");
+                        String offset = resource.group(2);
+                        Boolean exists = context.resourceExists(name);
+                        String path = prefix + key;
+                        resources.add(
+                                new ResourceReference(path, name, offset, property.line(), exists));
+                        String message =
+                                Boolean.FALSE.equals(exists)
+                                        ? "FRX ファイルが見つかりません"
+                                        : "FRX 参照を代替表示します";
+                        context.warnings.add(
+                                new Warning(
+                                        property.line(),
+                                        node.name,
+                                        "%s — %s (%s:%s)".formatted(message, path, name, offset)));
                     }
                 });
-        return resources;
+    }
+
+    private static List<String> resourceProperties(List<ResourceReference> references) {
+        return references.stream().map(ResourceReference::property).toList();
+    }
+
+    private static DataBinding dataBinding(Node node, FormContext context) {
+        String source = node.text("datasource", null);
+        String field = node.text("datafield", null);
+        if ((source == null || source.isBlank()) && (field == null || field.isBlank())) {
+            return null;
+        }
+        int line =
+                node.value("datasource") == null
+                        ? node.propertyLine("datafield")
+                        : node.propertyLine("datasource");
+        String local = source == null ? "" : key(source);
+        String qualifier = key(context.rootName) + ".";
+        if (local.startsWith(qualifier)) {
+            local = local.substring(qualifier.length());
+        }
+        List<Node> candidates = context.controls.getOrDefault(local, List.of());
+        Node target = candidates.size() == 1 ? candidates.getFirst() : null;
+        if (target == null || target == node) {
+            context.warnings.add(
+                    new Warning(
+                            line,
+                            node.name,
+                            "DataSource の参照先を特定できません — "
+                                    + (source == null || source.isBlank() ? "指定なし" : source)));
+            return new DataBinding(source, field, line, null, null, null);
+        }
+        return new DataBinding(source, field, line, target.indexedName(), target.type, target.line);
     }
 
     private static String stripComment(String line) {
@@ -308,13 +564,111 @@ final class FormParser {
         }
     }
 
+    private static Boolean flag(String value) {
+        if ("true".equalsIgnoreCase(value)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(value)) {
+            return false;
+        }
+        Integer number = integer(value);
+        return number == null ? null : number != 0;
+    }
+
     private static String key(String identifier) {
         return identifier.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
     }
 
     private record Property(String value, int line) {}
 
-    private record TabLayout(Tabs tabs, Map<String, Integer> members) {}
+    record ParsedForm(ScreenIr screen, int codeStartLine) {}
+
+    private record Header(Node root, int codeStartLine) {}
+
+    private record TabMember(int page, String index) {}
+
+    private record TabLayout(
+            Tabs tabs, Map<String, TabMember> members, Map<TabMember, Boolean> memberEnabled) {}
+
+    private static final class FormContext {
+        final String rootName;
+        final Path directory;
+        final Map<String, List<Node>> controls = new HashMap<>();
+        final Map<String, Boolean> resourceFiles = new HashMap<>();
+        final List<Warning> warnings;
+
+        FormContext(Node root, Path source, List<Warning> warnings) {
+            rootName = root.name;
+            directory = source == null ? null : source.toAbsolutePath().getParent();
+            this.warnings = warnings;
+            for (Node control : root.children) {
+                index(control);
+            }
+        }
+
+        private void index(Node control) {
+            if (!MENU.equals(control.typeKey())) {
+                controls.computeIfAbsent(control.key(), unused -> new ArrayList<>()).add(control);
+                control.children.forEach(this::index);
+            }
+        }
+
+        Boolean resourceExists(String filename) {
+            return directory == null
+                    ? null
+                    : resourceFiles.computeIfAbsent(filename, this::checkResource);
+        }
+
+        private boolean checkResource(String filename) {
+            try {
+                String portablePath = filename.replace('\\', '/');
+                if (portablePath.contains(":")) {
+                    return false;
+                }
+                Path relative = Path.of(portablePath).normalize();
+                if (relative.isAbsolute() || relative.startsWith("..")) {
+                    return false;
+                }
+                Path current = directory;
+                for (Path part : relative) {
+                    Path next = current.resolve(part);
+                    if (!Files.exists(next)) {
+                        try (var entries = Files.list(current)) {
+                            next =
+                                    entries.filter(
+                                                    entry ->
+                                                            entry.getFileName()
+                                                                    .toString()
+                                                                    .equalsIgnoreCase(
+                                                                            part.toString()))
+                                            .sorted()
+                                            .findFirst()
+                                            .orElse(null);
+                        }
+                    }
+                    if (next == null) {
+                        return false;
+                    }
+                    current = next;
+                }
+                return Files.isRegularFile(current);
+            } catch (IOException | InvalidPathException error) {
+                return false;
+            }
+        }
+    }
+
+    private static final class Block {
+        final String name;
+        final int line;
+        final Map<String, Property> properties = new LinkedHashMap<>();
+        final List<Block> children = new ArrayList<>();
+
+        Block(String name, int line) {
+            this.name = name;
+            this.line = line;
+        }
+    }
 
     private static final class Node {
         final String type;
@@ -322,6 +676,7 @@ final class FormParser {
         final int line;
         final Map<String, Property> properties = new LinkedHashMap<>();
         final List<Node> children = new ArrayList<>();
+        final List<Block> blocks = new ArrayList<>();
 
         Node(String type, String name, int line) {
             this.type = type;
@@ -334,8 +689,12 @@ final class FormParser {
         }
 
         String key() {
+            return FormParser.key(indexedName());
+        }
+
+        String indexedName() {
             Integer index = number("index");
-            return FormParser.key(index == null ? name : "%s(%d)".formatted(name, index));
+            return index == null ? name : "%s(%d)".formatted(name, index);
         }
 
         String value(String property) {
@@ -350,6 +709,10 @@ final class FormParser {
 
         Integer number(String property) {
             return integer(value(property));
+        }
+
+        Boolean flag(String property) {
+            return FormParser.flag(value(property));
         }
 
         int propertyLine(String property) {
