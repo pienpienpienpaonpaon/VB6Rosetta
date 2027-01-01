@@ -44,7 +44,8 @@ final class LlmManifestWriter {
             List<TransitionEntry> transitions,
             List<MdiRelationship> mdiRelationships,
             List<ExternalDependency> externalDependencies,
-            List<ProjectInput.Dependency> projectDependencies) {
+            List<ProjectInput.Dependency> projectDependencies,
+            String crossReferences) {
         Manifest {
             recommendedMigrationOrder = List.copyOf(recommendedMigrationOrder);
             files = List.copyOf(files);
@@ -95,9 +96,19 @@ final class LlmManifestWriter {
 
     static Path writeManifest(Path output, ProjectReport report, Map<String, CodeIr> codesByFile)
             throws IOException {
+        return writeManifest(output, report, codesByFile, false);
+    }
+
+    static Path writeManifest(
+            Path output,
+            ProjectReport report,
+            Map<String, CodeIr> codesByFile,
+            boolean hasCrossReferences)
+            throws IOException {
         Path path = output.resolve("manifest.json");
         Files.createDirectories(Objects.requireNonNull(path.toAbsolutePath().getParent()));
-        JSON.writerWithDefaultPrettyPrinter().writeValue(path.toFile(), build(report, codesByFile));
+        JSON.writerWithDefaultPrettyPrinter()
+                .writeValue(path.toFile(), build(report, codesByFile, hasCrossReferences));
         return path;
     }
 
@@ -108,15 +119,32 @@ final class LlmManifestWriter {
             boolean hasTransitionsMd,
             boolean hasXamlMigrationMd)
             throws IOException {
-        Manifest manifest = build(report, codesByFile);
+        return writeIndex(output, report, codesByFile, hasTransitionsMd, hasXamlMigrationMd, null);
+    }
+
+    static Path writeIndex(
+            Path output,
+            ProjectReport report,
+            Map<String, CodeIr> codesByFile,
+            boolean hasTransitionsMd,
+            boolean hasXamlMigrationMd,
+            CrossReferenceAnalyzer.CrossReferences crossRefs)
+            throws IOException {
+        Manifest manifest = build(report, codesByFile, crossRefs != null);
         Path path = output.resolve("LLM_INDEX.md");
         Files.createDirectories(Objects.requireNonNull(path.toAbsolutePath().getParent()));
         Files.writeString(
-                path, renderMarkdown(manifest, report, hasTransitionsMd, hasXamlMigrationMd));
+                path,
+                renderMarkdown(manifest, report, hasTransitionsMd, hasXamlMigrationMd, crossRefs));
         return path;
     }
 
     static Manifest build(ProjectReport report, Map<String, CodeIr> codesByFile) {
+        return build(report, codesByFile, false);
+    }
+
+    static Manifest build(
+            ProjectReport report, Map<String, CodeIr> codesByFile, boolean hasCrossReferences) {
         List<MigrationStep> migrationOrder = buildMigrationOrder(report);
         List<FileEntry> files =
                 report.files().stream().map(LlmManifestWriter::toFileEntry).toList();
@@ -136,7 +164,8 @@ final class LlmManifestWriter {
                 transitions,
                 report.mdiRelationships(),
                 dependencies,
-                report.dependencies());
+                report.dependencies(),
+                hasCrossReferences ? "cross_references.json" : null);
     }
 
     static String renderMarkdown(
@@ -144,6 +173,15 @@ final class LlmManifestWriter {
             ProjectReport report,
             boolean hasTransitionsMd,
             boolean hasXamlMigrationMd) {
+        return renderMarkdown(manifest, report, hasTransitionsMd, hasXamlMigrationMd, null);
+    }
+
+    static String renderMarkdown(
+            Manifest manifest,
+            ProjectReport report,
+            boolean hasTransitionsMd,
+            boolean hasXamlMigrationMd,
+            CrossReferenceAnalyzer.CrossReferences crossRefs) {
         StringBuilder out = new StringBuilder();
         out.append("# LLM 移植ガイド: ")
                 .append(cleanMarkdownText(manifest.projectName()))
@@ -192,6 +230,15 @@ final class LlmManifestWriter {
         out.append("- [manifest.json](manifest.json) — 機械可読な軽量マニフェスト\n");
         if (hasTransitionsMd) {
             out.append("- [transitions.md](transitions.md) — 画面遷移・MDI 関係図\n");
+        }
+        if (crossRefs != null) {
+            out.append("- [cross_references.md](cross_references.md) — クロスリファレンス（画面間データ契約 ")
+                    .append(crossRefs.screenDataContracts().size())
+                    .append(" 件・共有グローバル変数 ")
+                    .append(crossRefs.globalSymbols().size())
+                    .append(" 件・共通プロシージャ参照 ")
+                    .append(crossRefs.moduleProcedureCallers().size())
+                    .append(" 件）\n");
         }
         if (hasXamlMigrationMd) {
             out.append(

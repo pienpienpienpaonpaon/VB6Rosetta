@@ -189,6 +189,9 @@ final class LogicRenderer {
             case "EVENT_RAISE" -> "イベント発行";
             case "EXTERNAL_IO" -> "外部 I/O";
             case "FILE_IO" -> "ファイル I/O";
+            case "FORM_MEMBER_CALL" -> "画面メンバー呼出";
+            case "FORM_MEMBER_READ" -> "画面メンバー参照";
+            case "FORM_MEMBER_WRITE" -> "画面メンバー設定";
             case "GRID_UPDATE" -> "グリッド更新";
             case "MIGRATION_RISK" -> "移植リスク";
             default -> "宣言";

@@ -79,6 +79,7 @@ final class ProjectGenerator {
         var migrations = new ArrayList<XamlRenderer.MigrationNote>();
         var transitions = new ArrayList<ProjectReport.Transition>();
         Map<String, CodeIr> codesByFile = new LinkedHashMap<>();
+        List<CrossReferenceAnalyzer.UnitSource> unitSources = new ArrayList<>();
         Set<String> usedStems = new HashSet<>();
         Map<Unit, String> stems = new IdentityHashMap<>();
         Map<String, String> projectUserControls = new HashMap<>();
@@ -107,6 +108,14 @@ final class ProjectGenerator {
                             aliases);
             fallbackCount += code.fallbackCount();
             codesByFile.put(unit.reference().file(), code);
+            unitSources.add(
+                    new CrossReferenceAnalyzer.UnitSource(
+                            unit.reference().file(),
+                            unit.name(),
+                            unit.reference().kind().name(),
+                            unit.code(),
+                            unit.firstLine(),
+                            code));
             results.add(
                     writeUnit(
                             project.name(),
@@ -140,21 +149,37 @@ final class ProjectGenerator {
                         List.copyOf(transitions),
                         project.dependencies());
         writeJson("report.json", report);
+        CrossReferenceAnalyzer.CrossReferences crossRefs = null;
+        if (options.project()) {
+            crossRefs = CrossReferenceAnalyzer.analyze(report, unitSources);
+            out.println(CrossReferenceAnalyzer.writeJson(options.output(), crossRefs));
+            out.println(
+                    CrossReferenceAnalyzer.writeMarkdown(
+                            options.output(), crossRefs, project.name()));
+        }
         boolean hasHtml = options.targets().contains(Target.HTML);
         boolean hasXaml = options.targets().contains(Target.XAML);
         boolean hasLogic = options.targets().contains(Target.LOGIC);
         boolean hasTransitionsMd = options.project() && (hasHtml || hasLogic);
-        out.println(LlmManifestWriter.writeManifest(options.output(), report, codesByFile));
+        out.println(
+                LlmManifestWriter.writeManifest(
+                        options.output(), report, codesByFile, crossRefs != null));
         if (options.project()) {
             out.println(
                     LlmManifestWriter.writeIndex(
-                            options.output(), report, codesByFile, hasTransitionsMd, hasXaml));
+                            options.output(),
+                            report,
+                            codesByFile,
+                            hasTransitionsMd,
+                            hasXaml,
+                            crossRefs));
         }
         ScreenRelationDiagram.DiagramBundle diagram =
                 options.project() ? ScreenRelationDiagram.build(report) : null;
         if (hasTransitionsMd) {
             Path transitionsMd = outputPath("transitions.md");
-            Files.writeString(transitionsMd, ScreenRelationDiagram.renderMarkdown(report));
+            Files.writeString(
+                    transitionsMd, ScreenRelationDiagram.renderMarkdown(report, crossRefs));
             out.println(transitionsMd);
         }
         if (hasXaml) {

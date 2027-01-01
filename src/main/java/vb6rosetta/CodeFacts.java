@@ -82,6 +82,20 @@ final class CodeFacts {
     private static final Pattern VARIANT = pattern("\\bVariant\\b");
     private static final Pattern ONE_BASED = pattern("\\b(?:Option\\s+Base\\s+1|1\\s+To)\\b");
     private static final Pattern FORM_NAME = pattern("(?:frm|form)[\\p{L}\\p{N}_]+");
+    private static final Pattern FORM_MEMBER =
+            pattern(
+                    "(?:(?<![\\p{L}\\p{N}_.])(?<base>"
+                            + IDENTIFIER
+                            + ")(?:\\([^)]*\\))?(?<chain>\\.\\s*"
+                            + IDENTIFIER
+                            + "(?:\\s*\\.\\s*"
+                            + IDENTIFIER
+                            + ")*)|(?<![\\p{L}\\p{N}_.])\\.(?<withmember>"
+                            + IDENTIFIER
+                            + "))");
+    private static final Pattern ASSIGNMENT_PREFIX = pattern("^(?:Let|Set)\\s+");
+    private static final Set<String> FORM_LIFECYCLE = Set.of("show", "hide", "load", "unload");
+    private static final int MAX_DETAIL_LENGTH = 120;
     private static final Set<String> FORM_EVENTS =
             Set.of(
                     "activate",
@@ -371,6 +385,11 @@ final class CodeFacts {
         if (dynamic.matches()) {
             uiMutation(dynamic, line);
         }
+        AssignmentParts parts = splitAssignment(original);
+        if (parts != null) {
+            recordFormMemberWrite(parts.lhs(), parts.rhs(), line);
+            formMemberReads(parts.rhs(), line);
+        }
         String text = maskStrings(original);
         if (pattern("\\.CommandText\\s*=|^\\s*(?:Let\\s+)?\\w*sql\\w*\\s*=").matcher(text).find()) {
             sql(original, line);
@@ -416,11 +435,33 @@ final class CodeFacts {
         Matcher call = CALL.matcher(maskStrings(raw));
         if (call.find()) {
             recordCall(call.group(1), raw, line);
+            if (call.end() < raw.length()) {
+                formMemberReads(raw.substring(call.end()), line);
+            }
         }
     }
 
     void expressionCall(String name, int line) {
-        recordCall(name, "", line);
+        recordFormMemberRead(name, line);
+        recordCall(name, "", line, false);
+    }
+
+    void formMemberReads(String text, int line) {
+        if (procedure == null || text == null || text.isBlank()) {
+            return;
+        }
+        String unquoted = maskStrings(text);
+        Matcher matcher = FORM_MEMBER.matcher(unquoted);
+        while (matcher.find()) {
+            String withMember = matcher.group("withmember");
+            if (withMember != null) {
+                recordFormMemberRead("." + withMember, line);
+            } else {
+                String base = matcher.group("base");
+                String chain = matcher.group("chain").replaceAll("\\s+", "");
+                recordFormMemberRead(base + chain, line);
+            }
+        }
     }
 
     void regexStatement(String original, int line) {
@@ -447,6 +488,7 @@ final class CodeFacts {
                         && !ERROR.matcher(text).find()) {
                     call(original, line);
                 }
+                formMemberReads(original, line);
             }
         }
         regexReferences(original, line);
@@ -463,6 +505,10 @@ final class CodeFacts {
     }
 
     private void recordCall(String name, String raw, int line) {
+        recordCall(name, raw, line, true);
+    }
+
+    private void recordCall(String name, String raw, int line, boolean statementCall) {
         String reference = name.replaceAll("\\s+", "");
         String qualified = reference.startsWith(".") ? withTarget() + reference : reference;
         String folded = key(qualified);
@@ -470,6 +516,9 @@ final class CodeFacts {
             return;
         }
         add("CALL", qualified, "呼び出し候補", line);
+        if (statementCall) {
+            recordFormMemberCall(qualified, line);
+        }
         int dot = folded.lastIndexOf('.');
         String member = folded.substring(dot + 1);
         if (REGISTRY.contains(member) || folded.startsWith("printer.")) {
@@ -520,6 +569,134 @@ final class CodeFacts {
                 new CodeIr.Transition(procedure, normalized, resolved, modality, line, source));
         return true;
     }
+
+    private void recordFormMemberWrite(String lhs, String rhs, int line) {
+        if (procedure == null) {
+            return;
+        }
+        String target = ASSIGNMENT_PREFIX.matcher(lhs.strip()).replaceFirst("");
+        FormMember member = resolveFormMember(target);
+        if (member == null) {
+            return;
+        }
+        String detail = rhs.strip().replaceAll("\\s+", " ");
+        if (detail.length() > MAX_DETAIL_LENGTH) {
+            detail = detail.substring(0, MAX_DETAIL_LENGTH - 3) + "...";
+        }
+        add("FORM_MEMBER_WRITE", member.qualified(), detail.isEmpty() ? "設定" : detail, line);
+    }
+
+    private void recordFormMemberCall(String qualified, int line) {
+        FormMember member = resolveFormMember(qualified);
+        if (member == null || procedure == null) {
+            return;
+        }
+        String target = member.qualified();
+        findings.removeIf(
+                existing ->
+                        existing.kind().equals("FORM_MEMBER_READ")
+                                && java.util.Objects.equals(existing.procedure(), procedure)
+                                && existing.line() == line
+                                && target.equalsIgnoreCase(existing.target()));
+        add("FORM_MEMBER_CALL", target, "呼び出し", line);
+    }
+
+    private void recordFormMemberRead(String qualified, int line) {
+        FormMember member = resolveFormMember(qualified);
+        if (member == null || procedure == null) {
+            return;
+        }
+        String target = member.qualified();
+        boolean alreadyCalled =
+                findings.stream()
+                        .anyMatch(
+                                existing ->
+                                        existing.kind().equals("FORM_MEMBER_CALL")
+                                                && java.util.Objects.equals(
+                                                        existing.procedure(), procedure)
+                                                && existing.line() == line
+                                                && target.equalsIgnoreCase(existing.target()));
+        if (!alreadyCalled) {
+            add("FORM_MEMBER_READ", target, "参照", line);
+        }
+    }
+
+    private FormMember resolveFormMember(String raw) {
+        String clean = raw.replaceAll("\\s+", "");
+        if (clean.startsWith(".")) {
+            if (withTarget().isEmpty()) {
+                return null;
+            }
+            clean = withTarget() + clean;
+        }
+        int dot = clean.indexOf('.');
+        if (dot <= 0 || dot >= clean.length() - 1) {
+            return null;
+        }
+        String receiver = clean.substring(0, dot);
+        String form = resolveKnownForm(receiver);
+        if (form == null) {
+            return null;
+        }
+        String rest = clean.substring(dot + 1);
+        int nextDot = rest.indexOf('.');
+        String member = nextDot < 0 ? rest : rest.substring(0, nextDot);
+        int paren = member.indexOf('(');
+        if (paren >= 0) {
+            member = member.substring(0, paren);
+        }
+        if (member.isEmpty() || FORM_LIFECYCLE.contains(key(member))) {
+            return null;
+        }
+        return new FormMember(form, member);
+    }
+
+    private String resolveKnownForm(String target) {
+        if (target.isEmpty() || target.equalsIgnoreCase("Me")) {
+            return null;
+        }
+        String base = baseName(target);
+        if (controls.containsKey(key(base))) {
+            return null;
+        }
+        String type = typeOf(base);
+        String candidate = type == null ? base : type;
+        String alias = formAliases.get(key(candidate));
+        if (alias == null || alias.equalsIgnoreCase(self)) {
+            return null;
+        }
+        return alias;
+    }
+
+    private static AssignmentParts splitAssignment(String original) {
+        String masked = maskStrings(original);
+        int level = 0;
+        for (int index = 0; index < masked.length(); index++) {
+            char ch = masked.charAt(index);
+            if (ch == '(') {
+                level++;
+            } else if (ch == ')' && level > 0) {
+                level--;
+            } else if (ch == '=' && level == 0) {
+                char prev = index > 0 ? masked.charAt(index - 1) : ' ';
+                char next = index + 1 < masked.length() ? masked.charAt(index + 1) : ' ';
+                if (prev != ':' && prev != '<' && prev != '>' && next != '=') {
+                    return new AssignmentParts(
+                            original.substring(0, index).strip(),
+                            original.substring(index + 1).strip());
+                }
+            }
+        }
+        return null;
+    }
+
+    private record FormMember(String form, String member) {
+        String qualified() {
+            return form + "." + member;
+        }
+    }
+
+    private record AssignmentParts(String lhs, String rhs) {}
 
     private String resolveForm(String target) {
         if (target.equalsIgnoreCase("Me") && selfEvent.equals("Form")) {

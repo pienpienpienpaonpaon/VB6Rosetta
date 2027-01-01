@@ -98,6 +98,11 @@ final class ScreenRelationDiagram {
     }
 
     static String renderMarkdown(ProjectReport report) {
+        return renderMarkdown(report, null);
+    }
+
+    static String renderMarkdown(
+            ProjectReport report, CrossReferenceAnalyzer.CrossReferences crossRefs) {
         DiagramBundle bundle = build(report);
         StringBuilder output = new StringBuilder();
         output.append("# 画面遷移・関係図: ")
@@ -176,6 +181,12 @@ final class ScreenRelationDiagram {
                         .append(tableCell(evidence.source()))
                         .append(" |\n");
             }
+        }
+
+        if (crossRefs != null && !crossRefs.screenDataContracts().isEmpty()) {
+            output.append("\n## 画面間データ受け渡し\n\n");
+            CrossReferenceAnalyzer.appendScreenDataContractsTable(
+                    output, crossRefs.screenDataContracts());
         }
         return output.toString();
     }

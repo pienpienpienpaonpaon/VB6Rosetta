@@ -157,6 +157,7 @@ final class AstCodeExtractor {
             }
             ICS_S_MembersCallContext members = expression.iCS_S_MembersCall();
             if (members != null) {
+                facts.formMemberReads(text(members), line);
                 var last = members.iCS_S_MemberCall().getLast();
                 ICS_S_ProcedureOrArrayCallContext call = last.iCS_S_ProcedureOrArrayCall();
                 if (call != null && call.ambiguousIdentifier() != null) {

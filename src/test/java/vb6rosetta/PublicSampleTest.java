@@ -158,6 +158,67 @@ class PublicSampleTest {
                     report.path("transitions")
                             .valueStream()
                             .anyMatch(item -> item.path("resolved").asBoolean()));
+            assertTrue(Files.isRegularFile(output.resolve("cross_references.json")));
+            assertTrue(Files.isRegularFile(output.resolve("cross_references.md")));
+            assertEquals("cross_references.json", manifest.path("crossReferences").asText());
+            assertTrue(
+                    Files.readString(output.resolve("LLM_INDEX.md"))
+                            .contains("[cross_references.md](cross_references.md)"));
+            JsonNode crossRefs = JSON.readTree(output.resolve("cross_references.json").toFile());
+            JsonNode paymentContract =
+                    crossRefs
+                            .path("screenDataContracts")
+                            .valueStream()
+                            .filter(
+                                    c ->
+                                            "frmSales".equals(c.path("fromName").asText())
+                                                    && "frmPayment"
+                                                            .equals(c.path("toName").asText()))
+                            .findFirst()
+                            .orElseThrow(
+                                    () ->
+                                            new AssertionError(
+                                                    "Missing frmSales -> frmPayment contract: "
+                                                            + crossRefs.path(
+                                                                    "screenDataContracts")));
+            assertTrue(
+                    paymentContract
+                            .path("inputs")
+                            .valueStream()
+                            .anyMatch(
+                                    item ->
+                                            "TransactionAmount"
+                                                    .equals(item.path("member").asText())),
+                    paymentContract::toPrettyString);
+            assertTrue(
+                    paymentContract
+                            .path("outputs")
+                            .valueStream()
+                            .anyMatch(item -> "PaymentDone".equals(item.path("member").asText())),
+                    paymentContract::toPrettyString);
+            assertTrue(
+                    paymentContract
+                            .path("outputs")
+                            .valueStream()
+                            .anyMatch(item -> "GetPayments".equals(item.path("member").asText())),
+                    paymentContract::toPrettyString);
+            for (String symbol : List.of("CurrentPOS", "CurrentShift", "CurrentTicketID")) {
+                JsonNode global =
+                        crossRefs
+                                .path("globalSymbols")
+                                .valueStream()
+                                .filter(g -> symbol.equals(g.path("symbol").asText()))
+                                .findFirst()
+                                .orElseThrow(
+                                        () ->
+                                                new AssertionError(
+                                                        "Missing global symbol " + symbol));
+                assertTrue(
+                        !global.path("readers").isEmpty() || !global.path("writers").isEmpty(),
+                        () -> "No references for " + symbol + ": " + global);
+            }
+            assertTrue(
+                    Files.readString(output.resolve("transitions.md")).contains("## 画面間データ受け渡し"));
             String reportDeps = report.path("dependencies").toString().toLowerCase(Locale.ROOT);
             String manifestDeps =
                     manifest.path("projectDependencies").toString().toLowerCase(Locale.ROOT);

@@ -98,7 +98,9 @@ final class RegexCodeExtractor {
                 body = body.substring(otherwise.end());
             }
             facts.regexStatement(body.strip(), line);
-            facts.regexReferences(text.substring(0, inline.end()), line);
+            String condition = text.substring(0, inline.end());
+            facts.formMemberReads(condition, line);
+            facts.regexReferences(condition, line);
         } else {
             facts.regexStatement(text, line);
         }

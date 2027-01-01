@@ -151,7 +151,10 @@ class ProjectGeneratorTest {
         assertEquals("CLASS", stateIr.at("/meta/kind").asText());
         assertEquals("State", stateIr.at("/meta/name").asText());
         assertEquals(1, stateIr.at("/code/procedures").size());
+        assertTrue(Files.isRegularFile(output.resolve("cross_references.json")));
+        assertTrue(Files.isRegularFile(output.resolve("cross_references.md")));
         JsonNode manifest = json(output.resolve("manifest.json"));
+        assertEquals("cross_references.json", manifest.path("crossReferences").asText());
         assertEquals("1.0", manifest.path("schemaVersion").asText());
         assertEquals("Shell", manifest.path("startup").asText());
         assertEquals(2, manifest.at("/summary/forms").asInt());
@@ -180,6 +183,8 @@ class ProjectGeneratorTest {
         assertTrue(llmIndex.contains("ユーザーコントロール 1"));
         assertTrue(llmIndex.contains("[manifest.json](manifest.json)"));
         assertTrue(llmIndex.contains("[transitions.md](transitions.md)"));
+        assertTrue(llmIndex.contains("[cross_references.md](cross_references.md)"));
+        assertTrue(llmIndex.contains("画面間データ契約"));
         assertTrue(
                 llmIndex.contains(
                         "[xaml/xaml_migration_report.md](xaml/xaml_migration_report.md)"));
@@ -389,6 +394,8 @@ class ProjectGeneratorTest {
         assertEquals(0, run(form, htmlOnly, "--targets", "html-xp").exitCode());
         assertTrue(Files.isRegularFile(htmlOnly.resolve("assets/xp.css")));
         assertTrue(Files.isRegularFile(htmlOnly.resolve("manifest.json")));
+        assertFalse(Files.exists(htmlOnly.resolve("cross_references.json")));
+        assertFalse(Files.exists(htmlOnly.resolve("cross_references.md")));
         assertFalse(Files.exists(htmlOnly.resolve("LLM_INDEX.md")));
         assertFalse(Files.exists(htmlOnly.resolve("assets/viewer.js")));
         assertFalse(Files.exists(htmlOnly.resolve("assets/markdown-it.min.js")));
@@ -586,7 +593,10 @@ class ProjectGeneratorTest {
         assertTrue(deps.get(6).path("library").isNull());
         assertEquals("Object=malformed-object-line", deps.get(6).path("raw").asText());
 
+        assertTrue(Files.isRegularFile(output.resolve("cross_references.json")));
+        assertTrue(Files.isRegularFile(output.resolve("cross_references.md")));
         JsonNode manifest = json(output.resolve("manifest.json"));
+        assertEquals("cross_references.json", manifest.path("crossReferences").asText());
         assertEquals(7, manifest.path("projectDependencies").size());
         assertTrue(manifest.at("/projectDependencies/4/guid").isMissingNode());
         assertEquals(

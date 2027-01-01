@@ -285,14 +285,30 @@ class LlmManifestWriterTest {
         Path manifestPath = LlmManifestWriter.writeManifest(temp, report, Map.of());
         JsonNode json = JSON.readTree(manifestPath.toFile());
         assertEquals("1.0", json.path("schemaVersion").asText());
+        assertTrue(json.path("crossReferences").isMissingNode());
         assertTrue(json.at("/files/0/caption").isMissingNode());
         assertTrue(json.at("/transitions/0/targetFile").isMissingNode());
         assertTrue(json.at("/transitions/0/modality").isMissingNode());
 
-        Path indexPath = LlmManifestWriter.writeIndex(temp, report, Map.of(), true, true);
+        Path manifestWithCrossRefs = LlmManifestWriter.writeManifest(temp, report, Map.of(), true);
+        assertEquals(
+                "cross_references.json",
+                JSON.readTree(manifestWithCrossRefs.toFile()).path("crossReferences").asText());
+
+        Path indexPath =
+                LlmManifestWriter.writeIndex(
+                        temp,
+                        report,
+                        Map.of(),
+                        true,
+                        true,
+                        new CrossReferenceAnalyzer.CrossReferences(
+                                List.of(), List.of(), List.of()));
         String md = Files.readString(indexPath);
         assertFalse(md.contains("起動起点:"));
         assertTrue(md.contains("[transitions.md](transitions.md)"));
+        assertTrue(md.contains("[cross_references.md](cross_references.md)"));
+        assertTrue(md.contains("画面間データ契約 0 件・共有グローバル変数 0 件・共通プロシージャ参照 0 件"));
         assertTrue(md.contains("xaml_migration_report.md"));
         assertTrue(md.contains("画面警告 1 件: 未知のコントロール"));
         assertTrue(md.contains("診断 1 件: 壊れたフォーム"));
