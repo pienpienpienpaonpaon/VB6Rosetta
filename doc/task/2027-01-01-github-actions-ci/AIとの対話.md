@@ -14,3 +14,7 @@
   - `.editorconfig`・`.gitattributes` に YAML 設定（UTF-8・LF・2 スペース）を追加し、`README.md` に CI 概要と CI 専用ツール情報を追記する。
   - `actionlint` 初回実行で PowerShell 構文チェックステップに shellcheck `SC2016`（シングルクォート内変数展開の info）が検出されたため、`bash` 経由の `pwsh -Command '...'` から `shell: pwsh` へ変更した。
   - コミット・プッシュはユーザーからの明示的な指示がないため実施しない。
+- **GitHub Actions 実行結果の修正**:
+  - ユーザー提供のスクリーンショットで、`Java Lint & Static Analysis` と `Repository Linters` は成功、`Java Unit Tests & Coverage` も `Run unit tests & verify JaCoCo coverage` までは成功したものの、`Write test and coverage summary` で `Syntax error: "(" unexpected (expecting "}")`（exit code 2）により失敗した。
+  - 原因: GitHub Actions の `container:` ジョブは既定シェルが `/bin/sh`（`dash`）のため、`bash` 配列構文・`shopt` が構文エラーとなった。
+  - 修正: 該当ステップに `shell: bash` を明示。

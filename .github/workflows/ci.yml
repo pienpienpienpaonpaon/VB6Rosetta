@@ -91,6 +91,7 @@ jobs:
 
       - name: Write test and coverage summary
         if: always()
+        shell: bash
         run: |
           {
             echo "## Java Unit Tests & Coverage"
