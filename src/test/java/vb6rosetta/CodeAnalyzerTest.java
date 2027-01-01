@@ -451,6 +451,237 @@ class CodeAnalyzerTest {
         }
     }
 
+    @Test
+    void distinguishesDeclaredProcedureResetFromFileIoInAstAndRegexModes() {
+        List<String> declared =
+                """
+                Attribute VB_Name = "frmReset"
+                Private Sub Form_Load()
+                    Reset
+                    Close #1
+                End Sub
+                Public Sub Reset()
+                End Sub
+                Public Sub Close()
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        for (String mode : List.of("strict", "regex")) {
+            CodeIr code =
+                    CodeAnalyzer.analyze("frmReset.frm", declared, 1, mode, Set.of(), Map.of());
+            assertEquals(List.of(), code.diagnostics(), mode);
+            assertTrue(
+                    code.findings().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.kind().equals("CALL")
+                                                    && "Reset".equals(item.target())
+                                                    && item.line() == 3),
+                    () -> mode + ": " + code.findings());
+            assertTrue(
+                    code.findings().stream()
+                            .noneMatch(
+                                    item ->
+                                            item.kind().equals("FILE_IO")
+                                                    && item.detail().equalsIgnoreCase("Reset")),
+                    () -> mode + ": " + code.findings());
+            assertTrue(
+                    code.findings().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.kind().equals("FILE_IO")
+                                                    && item.detail().startsWith("Close")),
+                    () -> mode + ": " + code.findings());
+        }
+
+        List<String> undefined =
+                """
+                Attribute VB_Name = "frmFileReset"
+                Private Sub Form_Load()
+                    Reset
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        for (String mode : List.of("strict", "regex")) {
+            CodeIr code =
+                    CodeAnalyzer.analyze(
+                            "frmFileReset.frm", undefined, 1, mode, Set.of(), Map.of());
+            assertEquals(List.of(), code.diagnostics(), mode);
+            assertTrue(
+                    code.findings().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.kind().equals("FILE_IO")
+                                                    && item.detail().equalsIgnoreCase("Reset")),
+                    () -> mode + ": " + code.findings());
+        }
+
+        List<String> nameFileOp =
+                """
+                Attribute VB_Name = "modFile"
+                Private Sub Run()
+                    Name "a.txt" As "b.txt"
+                End Sub
+                Public Sub Name()
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        for (String mode : List.of("strict", "regex")) {
+            CodeIr code =
+                    CodeAnalyzer.analyze("modFile.bas", nameFileOp, 1, mode, Set.of(), Map.of());
+            assertEquals(List.of(), code.diagnostics(), mode);
+            assertTrue(
+                    code.findings().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.kind().equals("FILE_IO")
+                                                    && item.detail().startsWith("Name")),
+                    () -> mode + ": " + code.findings());
+        }
+    }
+
+    @Test
+    void extractsMultilineConcatenatedAndVariableAssignedSqlInAstAndRegexModes() {
+        List<String> lines =
+                """
+                Attribute VB_Name = "modDb"
+                Public Sub RunQueries(itemId As Long)
+                    Dim conn As ADODB.Connection
+                    Dim cmd As New ADODB.Command
+                    cmd.CommandText = "Insert into Tickets(ID, Status) " & _
+                        "values (@ID, 1)"
+                    cmd.CommandText = "Update Tickets set Total = @Total " & _
+                        "Where POSID = @POSID"
+                    Dim query As String
+                    query = "select * from Customers where LastName = @keyword " & _
+                        "Union " & _
+                        "Select * from Customers where FirstName = @keyword"
+                    Dim dyn As String
+                    dyn = "SELECT * FROM Items WHERE ID = " & itemId & " AND Name = ""A\"""
+                    Dim msg As String
+                    msg = "Hello " & itemId
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        for (String mode : List.of("strict", "regex")) {
+            CodeIr code = CodeAnalyzer.analyze("modDb.bas", lines, 1, mode, Set.of(), Map.of());
+            assertEquals(List.of(), code.diagnostics(), mode);
+            List<String> queries =
+                    code.findings().stream()
+                            .filter(item -> item.kind().equals("DB_QUERY"))
+                            .map(CodeIr.Finding::detail)
+                            .toList();
+            assertTrue(
+                    queries.stream()
+                            .anyMatch(
+                                    q ->
+                                            q.contains("Insert into Tickets(ID, Status)")
+                                                    && q.contains("values (@ID, 1)")),
+                    () -> mode + ": " + queries);
+            assertTrue(
+                    queries.stream()
+                            .anyMatch(
+                                    q ->
+                                            q.contains("Update Tickets set Total = @Total")
+                                                    && q.contains("Where POSID = @POSID")),
+                    () -> mode + ": " + queries);
+            assertTrue(
+                    queries.stream()
+                            .anyMatch(
+                                    q ->
+                                            q.contains("Customers")
+                                                    && q.contains("LastName")
+                                                    && q.contains("FirstName")),
+                    () -> mode + ": " + queries);
+            assertTrue(
+                    queries.stream()
+                            .anyMatch(
+                                    q ->
+                                            q.contains("SELECT * FROM Items WHERE ID = <expr>")
+                                                    && q.contains("Name = \"A\"")),
+                    () -> mode + ": " + queries);
+            assertTrue(
+                    queries.stream().noneMatch(q -> q.contains("Hello")), () -> queries.toString());
+        }
+        assertEquals(
+                List.of("SELECT a FROM t WHERE x = <expr> AND y = 1"),
+                CodeFacts.extractSqlQueries(
+                        "\"SELECT a FROM t \" + \"WHERE x = \" & Fn(\"ignored\") & \" AND y = 1\""));
+    }
+
+    @Test
+    void compressesLogicMarkdownAndUsesExtensionSpecificHeadings() {
+        List<String> lines =
+                """
+                Attribute VB_Name = "frmSample"
+                Public Sub SaveItem(conn As ADODB.Connection, id As Long, name As String)
+                    Dim cmd As New ADODB.Command
+                    cmd.Parameters.Append cmd.CreateParameter("@id")
+                    cmd.Parameters.Append cmd.CreateParameter("@name")
+                    cmd.Parameters.Append cmd.CreateParameter("@flag")
+                    cmd.Execute
+                    fgItems.Rows = 1
+                    fgItems.Cols = 2
+                    fgItems.TextMatrix(0, 0) = "x"
+                    Dim rs As ADODB.Recordset
+                End Sub
+                Public Sub SingleParam(x As Long)
+                    Dim cmd As New ADODB.Command
+                    cmd.Parameters.Append cmd.CreateParameter("@x")
+                    cmd.Execute
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        CodeIr frm =
+                CodeAnalyzer.analyze(
+                        "frmSample.frm", lines, 1, "strict", Set.of("fgItems"), Map.of());
+        String frmMd = LogicRenderer.render(frm, lines, 1, false);
+        assertTrue(frmMd.startsWith("# 画面ロジック仕様書\n"));
+        assertTrue(
+                frmMd.contains(
+                        "- 暗黙の ByRef（合計 4 引数）: SaveItem(conn, id, name) (L2), SingleParam(x) (L13)"),
+                frmMd);
+        assertTrue(frmMd.contains("- COM/型依存 `ADODB.Command`"), frmMd);
+        assertTrue(frmMd.contains("- DB `ADODB.Command` 型・COM 依存"), frmMd);
+        assertTrue(frmMd.contains("`cmd.CreateParameter` ×3 (L4–L6, `ast`, `SaveItem`)"), frmMd);
+        assertTrue(frmMd.contains("`cmd.CreateParameter` ×3 (L4–L6, `ast`)"), frmMd);
+        assertTrue(frmMd.contains("`cmd.Parameters.Append` ×3 (L4–L6, `ast`)"), frmMd);
+        assertTrue(frmMd.contains("- コントロール参照 `fgItems` (L8, L9, L10)"), frmMd);
+        int procSection = frmMd.indexOf("## プロシージャ");
+        String procBody = frmMd.substring(procSection);
+        assertFalse(procBody.contains("暗黙の ByRef"), procBody);
+        assertFalse(procBody.contains("移植リスク `ADODB.Command`"), procBody);
+        assertFalse(procBody.contains("呼び出し `cmd.Execute`"), procBody);
+        assertFalse(procBody.contains("呼び出し `cmd.CreateParameter`"), procBody);
+
+        for (Map.Entry<String, String> entry :
+                Map.of(
+                                "pad.ctl", "# ユーザーコントロール仕様書",
+                                "mod.bas", "# モジュールロジック仕様書",
+                                "dto.cls", "# クラス仕様書",
+                                "noext", "# 画面ロジック仕様書")
+                        .entrySet()) {
+            CodeIr empty =
+                    new CodeIr(
+                            entry.getKey(),
+                            "strict",
+                            "proleap-ast",
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            0);
+            assertTrue(
+                    LogicRenderer.render(empty, List.of(), 1, false).startsWith(entry.getValue()),
+                    entry.getKey());
+        }
+    }
+
     private static void verifyFinding(
             CodeIr code,
             Fixture fixture,

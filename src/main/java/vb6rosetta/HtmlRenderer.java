@@ -103,8 +103,13 @@ final class HtmlRenderer {
         model.put("enabled", control.previewEnabled());
         model.put("style", controlStyle(control));
         switch (type) {
-            case "vb.label", "vb.commandbutton", "vb.frame" ->
+            case "vb.label", "vb.commandbutton" -> model.put("caption", controlCaption(control));
+            case "vb.frame" -> {
+                String rawCaption = control.props().get("caption");
+                if (rawCaption != null && !rawCaption.isEmpty()) {
                     model.put("caption", controlCaption(control));
+                }
+            }
             case "vb.textbox" -> {
                 boolean multiline = "-1".equals(control.props().get("multiline"));
                 boolean password =

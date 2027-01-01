@@ -1,11 +1,15 @@
 package vb6rosetta;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 final class LogicRenderer {
@@ -17,7 +21,8 @@ final class LogicRenderer {
 
     static String render(
             CodeIr code, List<String> codeLines, int firstLine, boolean includeSource) {
-        StringBuilder output = new StringBuilder("# 画面ロジック仕様書\n\n");
+        StringBuilder output =
+                new StringBuilder("# ").append(heading(code.sourceFile())).append("\n\n");
         bullet(output, "元ファイル", code.sourceFile());
         bullet(output, "解析モード", code.parseMode());
         bullet(output, "解析エンジン", code.codeParseEngine());
@@ -51,11 +56,11 @@ final class LogicRenderer {
         callDiagram(output, code);
 
         section(output, "DB・ファイル・外部 I/O");
-        findings(
+        ioFindings(
                 output, code.findings().stream().filter(item -> IO.contains(item.kind())).toList());
 
         section(output, "移植リスク");
-        findings(
+        riskFindings(
                 output,
                 code.findings().stream()
                         .filter(item -> item.kind().equals("MIGRATION_RISK"))
@@ -65,7 +70,7 @@ final class LogicRenderer {
         for (CodeIr.Finding finding : code.findings()) {
             if (finding.procedure() != null) {
                 byProcedure
-                        .computeIfAbsent(finding.procedure(), key -> new java.util.ArrayList<>())
+                        .computeIfAbsent(finding.procedure(), key -> new ArrayList<>())
                         .add(finding);
             }
         }
@@ -117,7 +122,7 @@ final class LogicRenderer {
                                             finding.line() >= procedure.lineStart()
                                                     && finding.line() <= procedure.lineEnd())
                             .toList();
-            findings(output, items);
+            procedureFindings(output, items);
             if (includeSource) {
                 source(output, procedure, codeLines, firstLine);
             }
@@ -168,12 +173,350 @@ final class LogicRenderer {
             empty(output);
         }
         for (CodeIr.Finding finding : findings) {
-            output.append("- ").append(label(finding.kind())).append(' ');
-            if (finding.target() != null && !finding.target().equals(finding.detail())) {
-                output.append(inline(finding.target())).append(' ');
+            findingLine(output, finding, true);
+        }
+    }
+
+    private static void findingLine(
+            StringBuilder output, CodeIr.Finding finding, boolean includeProcedure) {
+        output.append("- ").append(label(finding.kind())).append(' ');
+        if (finding.target() != null && !finding.target().equals(finding.detail())) {
+            output.append(inline(finding.target())).append(' ');
+        }
+        output.append(inline(finding.detail()));
+        location(
+                output,
+                includeProcedure ? finding.procedure() : null,
+                finding.line(),
+                finding.source());
+    }
+
+    private static void ioFindings(StringBuilder output, List<CodeIr.Finding> findings) {
+        if (findings.isEmpty()) {
+            empty(output);
+            return;
+        }
+        Map<String, TypeDepGroup> typeDeps = new LinkedHashMap<>();
+        Map<String, ParamGroup> createParams = new LinkedHashMap<>();
+        List<Object> ordered = new ArrayList<>();
+        for (CodeIr.Finding finding : findings) {
+            if (isTypeDependency(finding)) {
+                String key = finding.kind() + "\0" + finding.target();
+                TypeDepGroup group = typeDeps.get(key);
+                if (group == null) {
+                    group = new TypeDepGroup(finding.kind(), finding.target());
+                    typeDeps.put(key, group);
+                    ordered.add(group);
+                }
+                group.lines.add(finding.line());
+            } else if (isCreateParameter(finding)) {
+                String key =
+                        finding.kind()
+                                + "\0"
+                                + String.valueOf(finding.procedure())
+                                + "\0"
+                                + finding.target().toLowerCase(Locale.ROOT)
+                                + "\0"
+                                + finding.source();
+                ParamGroup group = createParams.get(key);
+                if (group == null) {
+                    group =
+                            new ParamGroup(
+                                    finding.kind(),
+                                    finding.target(),
+                                    finding.detail(),
+                                    finding.procedure(),
+                                    finding.source());
+                    createParams.put(key, group);
+                    ordered.add(group);
+                }
+                group.record(finding.line());
+            } else {
+                ordered.add(finding);
             }
-            output.append(inline(finding.detail()));
-            location(output, finding.procedure(), finding.line(), finding.source());
+        }
+        emitGroupedEntries(output, ordered, true);
+    }
+
+    private static void riskFindings(StringBuilder output, List<CodeIr.Finding> findings) {
+        if (findings.isEmpty()) {
+            empty(output);
+            return;
+        }
+        Map<String, ProcArgs> implicitByRef = new LinkedHashMap<>();
+        int totalImplicit = 0;
+        Map<String, Set<Integer>> comRisks = new LinkedHashMap<>();
+        List<CodeIr.Finding> others = new ArrayList<>();
+        for (CodeIr.Finding finding : findings) {
+            if ("暗黙の ByRef".equals(finding.detail())) {
+                String proc = finding.procedure() == null ? "(モジュール)" : finding.procedure();
+                ProcArgs args =
+                        implicitByRef.computeIfAbsent(proc, key -> new ProcArgs(finding.line()));
+                args.add(finding.target() == null ? "?" : finding.target(), finding.line());
+                totalImplicit++;
+            } else if (finding.target() != null && finding.target().equals(finding.detail())) {
+                comRisks.computeIfAbsent(finding.target(), key -> new TreeSet<>())
+                        .add(finding.line());
+            } else {
+                others.add(finding);
+            }
+        }
+        if (totalImplicit > 0) {
+            output.append("- 暗黙の ByRef（合計 ").append(totalImplicit).append(" 引数）: ");
+            output.append(
+                    implicitByRef.entrySet().stream()
+                            .map(
+                                    entry ->
+                                            entry.getKey()
+                                                    + "("
+                                                    + String.join(", ", entry.getValue().args)
+                                                    + ") (L"
+                                                    + entry.getValue().line
+                                                    + ")")
+                            .collect(Collectors.joining(", ")));
+            output.append('\n');
+        }
+        for (Map.Entry<String, Set<Integer>> entry : comRisks.entrySet()) {
+            output.append("- COM/型依存 ")
+                    .append(inline(entry.getKey()))
+                    .append(" (")
+                    .append(lineList(entry.getValue()))
+                    .append(")\n");
+        }
+        for (CodeIr.Finding finding : others) {
+            findingLine(output, finding, true);
+        }
+    }
+
+    private static void procedureFindings(StringBuilder output, List<CodeIr.Finding> findings) {
+        Set<String> ioCalls = new HashSet<>();
+        for (CodeIr.Finding finding : findings) {
+            if (("DB_IO".equals(finding.kind()) || "EXTERNAL_IO".equals(finding.kind()))
+                    && finding.target() != null) {
+                ioCalls.add(callKey(finding.line(), finding.target()));
+            }
+        }
+        Map<String, TypeDepGroup> typeDeps = new LinkedHashMap<>();
+        Map<String, ParamGroup> groupedCalls = new LinkedHashMap<>();
+        Map<String, RefGroup> controlRefs = new LinkedHashMap<>();
+        List<Object> ordered = new ArrayList<>();
+        for (CodeIr.Finding finding : findings) {
+            if ("MIGRATION_RISK".equals(finding.kind())
+                    && ("暗黙の ByRef".equals(finding.detail())
+                            || (finding.target() != null
+                                    && finding.target().equals(finding.detail())))) {
+                continue;
+            }
+            if ("CALL".equals(finding.kind())
+                    && finding.target() != null
+                    && ioCalls.contains(callKey(finding.line(), finding.target()))) {
+                continue;
+            }
+            if ("CONTROL_REFERENCE".equals(finding.kind()) && finding.target() != null) {
+                RefGroup group = controlRefs.get(finding.target());
+                if (group == null) {
+                    group = new RefGroup(finding.target());
+                    controlRefs.put(finding.target(), group);
+                    ordered.add(group);
+                }
+                group.lines.add(finding.line());
+            } else if (isTypeDependency(finding)) {
+                String key = finding.kind() + "\0" + finding.target();
+                TypeDepGroup group = typeDeps.get(key);
+                if (group == null) {
+                    group = new TypeDepGroup(finding.kind(), finding.target());
+                    typeDeps.put(key, group);
+                    ordered.add(group);
+                }
+                group.lines.add(finding.line());
+            } else if (isCreateParameter(finding)
+                    || ("CALL".equals(finding.kind()) && finding.target() != null)) {
+                String key =
+                        finding.kind()
+                                + "\0"
+                                + finding.target().toLowerCase(Locale.ROOT)
+                                + "\0"
+                                + finding.source();
+                ParamGroup group = groupedCalls.get(key);
+                if (group == null) {
+                    group =
+                            new ParamGroup(
+                                    finding.kind(),
+                                    finding.target(),
+                                    finding.detail(),
+                                    finding.procedure(),
+                                    finding.source());
+                    groupedCalls.put(key, group);
+                    ordered.add(group);
+                }
+                group.record(finding.line());
+            } else {
+                ordered.add(finding);
+            }
+        }
+        if (ordered.isEmpty()) {
+            empty(output);
+            return;
+        }
+        emitGroupedEntries(output, ordered, false);
+    }
+
+    private static void emitGroupedEntries(
+            StringBuilder output, List<Object> ordered, boolean includeProcedure) {
+        for (Object entry : ordered) {
+            if (entry instanceof CodeIr.Finding finding) {
+                findingLine(output, finding, includeProcedure);
+            } else if (entry instanceof TypeDepGroup group) {
+                output.append("- ")
+                        .append(label(group.kind))
+                        .append(' ')
+                        .append(inline(group.target))
+                        .append(" 型・COM 依存 (")
+                        .append(lineList(group.lines))
+                        .append(")\n");
+            } else if (entry instanceof ParamGroup group) {
+                String procedure = includeProcedure ? group.procedure : null;
+                if (group.count == 1) {
+                    output.append("- ")
+                            .append(label(group.kind))
+                            .append(' ')
+                            .append(inline(group.target))
+                            .append(' ')
+                            .append(inline(group.detail));
+                    location(output, procedure, group.lines.first(), group.source);
+                } else {
+                    output.append("- ")
+                            .append(label(group.kind))
+                            .append(' ')
+                            .append(inline(group.target))
+                            .append(" ×")
+                            .append(group.count)
+                            .append(" (")
+                            .append(lineRange(group.lines))
+                            .append(", ")
+                            .append(inline(group.source));
+                    if (procedure != null) {
+                        output.append(", ").append(inline(procedure));
+                    }
+                    output.append(")\n");
+                }
+            } else if (entry instanceof RefGroup group) {
+                output.append("- コントロール参照 ")
+                        .append(inline(group.target))
+                        .append(" (")
+                        .append(lineList(group.lines))
+                        .append(")\n");
+            }
+        }
+    }
+
+    private static boolean isTypeDependency(CodeIr.Finding finding) {
+        return ("DB_IO".equals(finding.kind()) || "EXTERNAL_IO".equals(finding.kind()))
+                && "型・COM 依存".equals(finding.detail())
+                && finding.target() != null;
+    }
+
+    private static boolean isCreateParameter(CodeIr.Finding finding) {
+        return "DB_IO".equals(finding.kind())
+                && finding.target() != null
+                && finding.target().toLowerCase(Locale.ROOT).endsWith(".createparameter");
+    }
+
+    private static String callKey(int line, String target) {
+        return line + "\0" + target.toLowerCase(Locale.ROOT);
+    }
+
+    private static String heading(String sourceFile) {
+        int dot = sourceFile.lastIndexOf('.');
+        if (dot < 0) {
+            return "画面ロジック仕様書";
+        }
+        return switch (sourceFile.substring(dot + 1).toLowerCase(Locale.ROOT)) {
+            case "ctl" -> "ユーザーコントロール仕様書";
+            case "bas" -> "モジュールロジック仕様書";
+            case "cls" -> "クラス仕様書";
+            default -> "画面ロジック仕様書";
+        };
+    }
+
+    private static String lineList(Set<Integer> lines) {
+        return lines.stream().map(line -> "L" + line).collect(Collectors.joining(", "));
+    }
+
+    private static String lineRange(TreeSet<Integer> lines) {
+        int first = lines.first();
+        int last = lines.last();
+        if (first == last) {
+            return "L" + first;
+        }
+        int previous = first;
+        boolean contiguous = true;
+        for (int line : lines) {
+            if (line != first && line != previous + 1) {
+                contiguous = false;
+                break;
+            }
+            previous = line;
+        }
+        return contiguous ? "L" + first + "–L" + last : lineList(lines);
+    }
+
+    private static final class TypeDepGroup {
+        final String kind;
+        final String target;
+        final Set<Integer> lines = new TreeSet<>();
+
+        TypeDepGroup(String kind, String target) {
+            this.kind = kind;
+            this.target = target;
+        }
+    }
+
+    private static final class ParamGroup {
+        final String kind;
+        final String target;
+        final String detail;
+        final String procedure;
+        final String source;
+        final TreeSet<Integer> lines = new TreeSet<>();
+        int count;
+
+        ParamGroup(String kind, String target, String detail, String procedure, String source) {
+            this.kind = kind;
+            this.target = target;
+            this.detail = detail;
+            this.procedure = procedure;
+            this.source = source;
+        }
+
+        void record(int line) {
+            lines.add(line);
+            count++;
+        }
+    }
+
+    private static final class RefGroup {
+        final String target;
+        final Set<Integer> lines = new TreeSet<>();
+
+        RefGroup(String target) {
+            this.target = target;
+        }
+    }
+
+    private static final class ProcArgs {
+        final Set<String> args = new LinkedHashSet<>();
+        int line;
+
+        ProcArgs(int line) {
+            this.line = line;
+        }
+
+        void add(String arg, int candidateLine) {
+            args.add(arg);
+            if (candidateLine < line) {
+                line = candidateLine;
+            }
         }
     }
 

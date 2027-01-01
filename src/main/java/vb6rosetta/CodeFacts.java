@@ -72,10 +72,15 @@ final class CodeFacts {
             pattern("^(?:(Public|Private|Friend)\\s+)?Event\\s+(" + IDENTIFIER + ")\\b\\s*(.*)$");
     private static final Pattern EVENT_RAISE =
             pattern("^RaiseEvent\\s+(" + IDENTIFIER + ")\\b\\s*(.*)$");
-    private static final Pattern SQL =
+    private static final Pattern SQL_START =
+            pattern("^\\s*(?:SELECT|INSERT|UPDATE|DELETE|EXEC(?:UTE)?|CREATE|ALTER|DROP|WITH)\\b");
+    private static final Pattern CLEAR_SQL =
             pattern(
-                    "\"\\s*(?:SELECT|INSERT|UPDATE|DELETE|EXEC(?:UTE)?|"
-                            + "CREATE|ALTER|DROP|WITH)\\b(?:[^\"\\r\\n]|\"\")*\"");
+                    "^(?:SELECT\\b.+\\bFROM\\b|INSERT\\s+INTO\\b|"
+                            + "UPDATE\\s+\\S+\\s+SET\\b|DELETE\\s+FROM\\b|EXEC(?:UTE)?\\s+\\S+)");
+    private static final Pattern FILE_MODE =
+            pattern("\\bFor\\s+(?:Append|Binary|Input|Output|Random)\\b");
+    private static final Pattern NAME_AS = pattern("^Name\\b.*?\\bAs\\b");
     private static final Pattern STRING = Pattern.compile("\"(?:[^\"\\r\\n]|\"\")*\"");
     private static final Pattern OBJECT_FACTORY =
             pattern("\\b(?:CreateObject|GetObject)\\s*\\(\\s*\"(" + COM_TYPE + ")\"");
@@ -200,6 +205,7 @@ final class CodeFacts {
     private final Map<String, String> moduleTypes = new HashMap<>();
     private final Map<String, String> localTypes = new HashMap<>();
     private final Set<String> eventSources = new HashSet<>();
+    private final Set<String> declaredProcedures = new HashSet<>();
     private final Deque<String> withTargets = new ArrayDeque<>();
     private final String source;
     private final String self;
@@ -227,6 +233,14 @@ final class CodeFacts {
             formAliases.putIfAbsent(key(self), self);
         }
         controlNames.forEach(control -> controls.put(key(control), control));
+    }
+
+    void registerDeclaredProcedures(Set<String> names) {
+        for (String name : names) {
+            if (name != null && !name.isBlank()) {
+                declaredProcedures.add(key(name));
+            }
+        }
     }
 
     void startProcedure(String name) {
@@ -392,7 +406,13 @@ final class CodeFacts {
         }
         String text = maskStrings(original);
         if (pattern("\\.CommandText\\s*=|^\\s*(?:Let\\s+)?\\w*sql\\w*\\s*=").matcher(text).find()) {
-            sql(original, line);
+            sql(parts != null ? parts.rhs() : original, line);
+        } else if (parts != null) {
+            for (String query : extractSqlQueries(parts.rhs())) {
+                if (CLEAR_SQL.matcher(query).find()) {
+                    add("DB_QUERY", null, query, line);
+                }
+            }
         }
     }
 
@@ -411,12 +431,27 @@ final class CodeFacts {
     }
 
     void fileOperation(String statement, int line) {
-        Matcher matcher = FILE.matcher(maskStrings(statement));
+        String masked = maskStrings(statement);
+        Matcher matcher = FILE.matcher(masked);
         if (matcher.find()) {
             String operation =
                     matcher.group(2) == null ? matcher.group(1) : "Open For " + matcher.group(2);
+            String leading = key(operation.strip());
+            if (matcher.group(2) == null
+                    && declaredProcedures.contains(leading)
+                    && !hasFileSyntax(leading, masked)) {
+                recordCall(operation.strip(), statement.strip(), line);
+                return;
+            }
             add("FILE_IO", null, operation, line);
         }
+    }
+
+    private static boolean hasFileSyntax(String leading, String masked) {
+        if (masked.indexOf('#') >= 0 || FILE_MODE.matcher(masked).find()) {
+            return true;
+        }
+        return leading.equals("name") && NAME_AS.matcher(masked).find();
     }
 
     void call(String statement, int line) {
@@ -720,16 +755,98 @@ final class CodeFacts {
     }
 
     private void sql(String text, int line) {
-        Matcher matcher = SQL.matcher(text);
-        while (matcher.find()) {
-            add(
-                    "DB_QUERY",
-                    null,
-                    matcher.group()
-                            .substring(1, matcher.group().length() - 1)
-                            .replace("\"\"", "\""),
-                    line);
+        for (String query : extractSqlQueries(text)) {
+            add("DB_QUERY", null, query, line);
         }
+    }
+
+    static List<String> extractSqlQueries(String text) {
+        List<String> queries = new ArrayList<>();
+        int index = 0;
+        while (index < text.length()) {
+            if (text.charAt(index) != '"') {
+                index++;
+                continue;
+            }
+            int end = readStringEnd(text, index);
+            String literal = unquote(text, index, end);
+            if (!SQL_START.matcher(literal).find()) {
+                index = end;
+                continue;
+            }
+            StringBuilder query = new StringBuilder(literal);
+            int cursor = skipSpaces(text, end);
+            while (cursor < text.length()
+                    && (text.charAt(cursor) == '&' || text.charAt(cursor) == '+')) {
+                cursor = skipSpaces(text, cursor + 1);
+                if (cursor < text.length() && text.charAt(cursor) == '"') {
+                    int nextEnd = readStringEnd(text, cursor);
+                    query.append(unquote(text, cursor, nextEnd));
+                    cursor = skipSpaces(text, nextEnd);
+                } else {
+                    int operandEnd = readOperandEnd(text, cursor);
+                    if (!text.substring(cursor, operandEnd).isBlank()) {
+                        query.append("<expr>");
+                    }
+                    cursor = skipSpaces(text, operandEnd);
+                }
+            }
+            queries.add(query.toString().strip());
+            index = cursor;
+        }
+        return queries;
+    }
+
+    private static String unquote(String text, int start, int end) {
+        int close = end > start + 1 && text.charAt(end - 1) == '"' ? end - 1 : end;
+        return text.substring(start + 1, close).replace("\"\"", "\"");
+    }
+
+    private static int readStringEnd(String text, int start) {
+        int index = start + 1;
+        while (index < text.length()) {
+            if (text.charAt(index) == '"') {
+                if (index + 1 < text.length() && text.charAt(index + 1) == '"') {
+                    index += 2;
+                    continue;
+                }
+                return index + 1;
+            }
+            index++;
+        }
+        return text.length();
+    }
+
+    private static int readOperandEnd(String text, int start) {
+        int index = start;
+        int depth = 0;
+        while (index < text.length()) {
+            char ch = text.charAt(index);
+            if (ch == '"') {
+                index = readStringEnd(text, index);
+                continue;
+            }
+            if (ch == '(') {
+                depth++;
+            } else if (ch == ')') {
+                if (depth == 0) {
+                    break;
+                }
+                depth--;
+            } else if (depth == 0 && (ch == '&' || ch == '+' || ch == ',' || ch == ':')) {
+                break;
+            }
+            index++;
+        }
+        return index;
+    }
+
+    private static int skipSpaces(String text, int start) {
+        int index = start;
+        while (index < text.length() && Character.isWhitespace(text.charAt(index))) {
+            index++;
+        }
+        return index;
     }
 
     private void typesAndRisks(String type, int line) {

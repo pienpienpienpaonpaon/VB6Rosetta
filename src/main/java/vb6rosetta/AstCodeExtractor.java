@@ -12,7 +12,9 @@ import io.proleap.vb6.VisualBasic6Parser.ICS_S_ProcedureOrArrayCallContext;
 import io.proleap.vb6.VisualBasic6Parser.VisibilityContext;
 import io.proleap.vb6.VisualBasic6Parser.VsICSContext;
 import io.proleap.vb6.VisualBasic6Parser.WithStmtContext;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
@@ -26,6 +28,35 @@ final class AstCodeExtractor {
         this.facts = facts;
         this.tokens = tokens;
         this.firstLine = firstLine;
+    }
+
+    void collectDeclaredProcedures(ParserRuleContext node) {
+        Set<String> names = new HashSet<>();
+        collectProcedures(node, names);
+        facts.registerDeclaredProcedures(names);
+    }
+
+    private void collectProcedures(ParserRuleContext node, Set<String> names) {
+        switch (node.getRuleIndex()) {
+            case VisualBasic6Parser.RULE_subStmt,
+                    VisualBasic6Parser.RULE_functionStmt,
+                    VisualBasic6Parser.RULE_propertyGetStmt,
+                    VisualBasic6Parser.RULE_propertyLetStmt,
+                    VisualBasic6Parser.RULE_propertySetStmt -> {
+                AmbiguousIdentifierContext name =
+                        node.getRuleContext(AmbiguousIdentifierContext.class, 0);
+                if (name != null) {
+                    names.add(identifier(name));
+                }
+            }
+            default -> {
+                for (int index = 0; index < node.getChildCount(); index++) {
+                    if (node.getChild(index) instanceof ParserRuleContext child) {
+                        collectProcedures(child, names);
+                    }
+                }
+            }
+        }
     }
 
     void extract(ParserRuleContext node) {

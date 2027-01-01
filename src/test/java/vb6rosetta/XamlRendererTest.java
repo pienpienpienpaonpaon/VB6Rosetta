@@ -462,6 +462,41 @@ class XamlRendererTest {
         assertFalse(formNotes.stream().anyMatch(note -> note.detail().contains("未対応のコントロール")));
     }
 
+    @Test
+    void omitsFrameHeaderWhenCaptionIsAbsentOrEmpty(@TempDir Path directory) throws Exception {
+        String source =
+                """
+                Begin VB.Form Frames
+                    Begin VB.Frame frNoCaption
+                        Left = 0
+                        Top = 0
+                        Width = 1500
+                        Height = 900
+                    End
+                    Begin VB.Frame frEmptyCaption
+                        Caption = ""
+                        Left = 0
+                        Top = 1000
+                        Width = 1500
+                        Height = 900
+                    End
+                    Begin VB.Frame frWithCaption
+                        Caption = "&Details"
+                        Left = 0
+                        Top = 2000
+                        Width = 1500
+                        Height = 900
+                    End
+                End
+                """;
+        Path output = directory.resolve("Frames.xaml");
+        XamlRenderer.render(parse(source), output);
+        Document xml = readXml(output);
+        assertFalse(named(xml, "frNoCaption").hasAttribute("Header"));
+        assertFalse(named(xml, "frEmptyCaption").hasAttribute("Header"));
+        assertEquals("_Details", named(xml, "frWithCaption").getAttribute("Header"));
+    }
+
     private static ScreenIr parse(String source) {
         return new FormParser().parse(source.lines().toList(), "sample.frm");
     }

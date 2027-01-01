@@ -1,7 +1,9 @@
 package vb6rosetta;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,6 +37,7 @@ final class RegexCodeExtractor {
     }
 
     void extract(List<String> lines, int firstLine) {
+        collectDeclaredProcedures(lines);
         StringBuilder statement = new StringBuilder();
         int start = firstLine;
         for (int index = 0; index < lines.size(); index++) {
@@ -55,6 +58,32 @@ final class RegexCodeExtractor {
             statements(statement.toString(), start);
         }
         close(firstLine + lines.size() - 1);
+    }
+
+    private void collectDeclaredProcedures(List<String> lines) {
+        Set<String> names = new HashSet<>();
+        StringBuilder statement = new StringBuilder();
+        for (String original : lines) {
+            String physical = uncomment(original).strip();
+            if (physical.endsWith(" _")) {
+                statement.append(physical, 0, physical.length() - 1);
+            } else {
+                statement.append(physical);
+                registerIfProcedure(statement.toString().strip(), names);
+                statement.setLength(0);
+            }
+        }
+        if (!statement.isEmpty()) {
+            registerIfProcedure(statement.toString().strip(), names);
+        }
+        facts.registerDeclaredProcedures(names);
+    }
+
+    private static void registerIfProcedure(String text, Set<String> names) {
+        Matcher matcher = PROCEDURE.matcher(text);
+        if (matcher.matches()) {
+            names.add(matcher.group(3));
+        }
     }
 
     private void statements(String text, int line) {

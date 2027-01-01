@@ -1,5 +1,6 @@
 package vb6rosetta;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -42,6 +43,8 @@ final class ProjectGenerator {
             List.of("mermaid.min.js", "mermaid-LICENSE.txt");
     private static final List<String> PROJECT_DIAGRAM_ASSETS = List.of("diagram.js");
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper IR_JSON =
+            new ObjectMapper().setDefaultPropertyInclusion(JsonInclude.Include.NON_EMPTY);
 
     private final Options options;
     private final PrintStream out;
@@ -334,9 +337,9 @@ final class ProjectGenerator {
                             screen.controls(),
                             code);
             String ir = "ir/" + stem + ".ir.json";
-            Path irPath = writeJson(ir, enriched);
+            Path irPath = writeJson(ir, enriched, IR_JSON);
             artifacts.put("ir", ir);
-            ScreenIr parsed = JSON.readValue(irPath.toFile(), ScreenIr.class);
+            ScreenIr parsed = IR_JSON.readValue(irPath.toFile(), ScreenIr.class);
             if (hasHtml) {
                 String html = "html/" + stem + ".html";
                 Path path = outputPath(html);
@@ -383,7 +386,7 @@ final class ProjectGenerator {
                                     code.codeParseEngine()),
                             code);
             String ir = "ir/" + stem + ".ir.json";
-            writeJson(ir, moduleIr);
+            writeJson(ir, moduleIr, IR_JSON);
             artifacts.put("ir", ir);
         }
         if (hasLogic) {
@@ -578,6 +581,13 @@ final class ProjectGenerator {
     private Path writeJson(String artifact, Object value) throws IOException {
         Path path = outputPath(artifact);
         JSON.writerWithDefaultPrettyPrinter().writeValue(path.toFile(), value);
+        out.println(path);
+        return path;
+    }
+
+    private Path writeJson(String artifact, Object value, ObjectMapper mapper) throws IOException {
+        Path path = outputPath(artifact);
+        mapper.writeValue(path.toFile(), value);
         out.println(path);
         return path;
     }

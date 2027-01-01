@@ -53,7 +53,9 @@ final class CodeAnalyzer {
         if (diagnostics.isEmpty()) {
             var ast = parse(tokens, listener);
             if (diagnostics.isEmpty()) {
-                new AstCodeExtractor(astFacts, tokens, firstLine).extract(ast);
+                AstCodeExtractor extractor = new AstCodeExtractor(astFacts, tokens, firstLine);
+                extractor.collectDeclaredProcedures(ast);
+                extractor.extract(ast);
             }
         }
         if (diagnostics.isEmpty() || mode.equals("strict")) {

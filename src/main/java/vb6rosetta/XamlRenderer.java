@@ -230,7 +230,7 @@ final class XamlRenderer {
             return;
         }
         switch (type) {
-            case "vb.frame" -> writeFrame(control, caption);
+            case "vb.frame" -> writeFrame(control);
             case "vb.picturebox" -> writePictureBox(control);
             case "tabdlg.sstab" -> writeTabs(control);
             case "vb.label" -> writeLabel(control, caption, siblings);
@@ -339,10 +339,13 @@ final class XamlRenderer {
         empty();
     }
 
-    private void writeFrame(Control control, String caption) {
+    private void writeFrame(Control control) {
         startControl("GroupBox", control);
         attribute("Style", "{StaticResource Vb6Frame}");
-        literal("Header", mnemonic(caption));
+        String caption = control.props().get("caption");
+        if (caption != null && !caption.isEmpty()) {
+            literal("Header", mnemonic(caption));
+        }
         open();
         writeCanvas(control.children(), controlNames.get(control));
         close("GroupBox");

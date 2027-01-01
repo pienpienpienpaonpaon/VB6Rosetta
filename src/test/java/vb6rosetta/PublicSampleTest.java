@@ -226,6 +226,22 @@ class PublicSampleTest {
                 assertTrue(reportDeps.contains(expected), reportDeps);
                 assertTrue(manifestDeps.contains(expected), manifestDeps);
             }
+            Path frmSalesLogic = output.resolve("logic/frmSales_logic.md");
+            String frmSalesLogicText = Files.readString(frmSalesLogic);
+            assertFalse(
+                    frmSalesLogicText.contains("ファイル I/O `Reset`"),
+                    "frmSales.Reset should not be reported as FILE_IO");
+            Path mainLogic = output.resolve("logic/Main_logic.md");
+            String mainLogicText = Files.readString(mainLogic);
+            long mainLogicBytes = Files.size(mainLogic);
+            assertTrue(mainLogicText.startsWith("# モジュールロジック仕様書"));
+            assertTrue(mainLogicText.contains("Where POSID = @POSID"), mainLogicText);
+            assertTrue(mainLogicText.contains("from Customers"), mainLogicText);
+            assertTrue(mainLogicBytes < 30_000, "Main_logic.md bytes=" + mainLogicBytes);
+            String frmSalesXaml = Files.readString(output.resolve("xaml/frmSales.xaml"));
+            assertFalse(frmSalesXaml.contains("Header=\"frSubTotals\""));
+            long frmSalesIrBytes = Files.size(output.resolve("ir/frmSales.ir.json"));
+            assertTrue(frmSalesIrBytes < 45_000, "frmSales.ir.json bytes=" + frmSalesIrBytes);
         }
     }
 

@@ -24,7 +24,7 @@
 <select aria-label="${item.name}"<@disabled enabled=item.enabled/>><option>${item.text}</option></select><#t>
 <#break>
 <#case "vb.frame">
-<span class="frame-title"><@captionText caption=item.caption/></span><div class="frame-border"></div><#t>
+<#if item.caption??><span class="frame-title"><@captionText caption=item.caption/></span></#if><div class="frame-border"></div><#t>
 <#break>
 <#case "tabdlg.sstab">
 <@tabs label=item.tabLabel pages=item.tabPages/>

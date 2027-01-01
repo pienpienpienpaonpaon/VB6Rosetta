@@ -1,16 +1,25 @@
 package vb6rosetta;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
 record ScreenIr(Meta meta, Form form, List<Control> controls, CodeIr code) {
+    ScreenIr {
+        controls = controls == null ? List.of() : List.copyOf(controls);
+    }
+
     ScreenIr(Meta meta, Form form, List<Control> controls) {
         this(meta, form, controls, null);
     }
 
     record Meta(
             String sourceFile, List<Warning> warnings, String parseMode, String codeParseEngine) {
+        Meta {
+            warnings = warnings == null ? List.of() : List.copyOf(warnings);
+        }
+
         Meta(String sourceFile, List<Warning> warnings) {
             this(sourceFile, warnings, null, null);
         }
@@ -31,6 +40,15 @@ record ScreenIr(Meta meta, Form form, List<Control> controls, CodeIr code) {
             Font font,
             List<Menu> menus,
             List<ResourceReference> resourceReferences) {
+        Form {
+            caption = caption == null ? "" : caption;
+            resourceProperties =
+                    resourceProperties == null ? List.of() : List.copyOf(resourceProperties);
+            menus = menus == null ? List.of() : List.copyOf(menus);
+            resourceReferences =
+                    resourceReferences == null ? List.of() : List.copyOf(resourceReferences);
+        }
+
         Form(
                 String name,
                 String caption,
@@ -85,10 +103,19 @@ record ScreenIr(Meta meta, Form form, List<Control> controls, CodeIr code) {
             Boolean enabled,
             Boolean visible,
             Boolean checked,
-            List<Menu> children) {}
+            List<Menu> children) {
+        Menu {
+            children = children == null ? List.of() : List.copyOf(children);
+        }
+    }
 
     record PropertyBlock(
-            String name, int line, Map<String, String> props, List<PropertyBlock> children) {}
+            String name, int line, Map<String, String> props, List<PropertyBlock> children) {
+        PropertyBlock {
+            props = props == null ? Map.of() : Map.copyOf(props);
+            children = children == null ? List.of() : List.copyOf(children);
+        }
+    }
 
     record Bounds(Integer left, Integer top, Integer width, Integer height) {}
 
@@ -97,6 +124,15 @@ record ScreenIr(Meta meta, Form form, List<Control> controls, CodeIr code) {
             List<String> captions,
             List<Boolean> enabled,
             List<Boolean> savedControlEnabled) {
+        Tabs {
+            captions = captions == null ? List.of() : List.copyOf(captions);
+            enabled = enabled == null ? List.of() : List.copyOf(enabled);
+            savedControlEnabled =
+                    savedControlEnabled == null
+                            ? List.of()
+                            : Collections.unmodifiableList(new ArrayList<>(savedControlEnabled));
+        }
+
         Tabs(int activePage, List<String> captions) {
             this(
                     activePage,
@@ -125,6 +161,16 @@ record ScreenIr(Meta meta, Form form, List<Control> controls, CodeIr code) {
             List<ResourceReference> resourceReferences,
             DataBinding dataBinding,
             List<PropertyBlock> propertyBlocks) {
+        Control {
+            props = props == null ? Map.of() : Map.copyOf(props);
+            resourceProperties =
+                    resourceProperties == null ? List.of() : List.copyOf(resourceProperties);
+            children = children == null ? List.of() : List.copyOf(children);
+            resourceReferences =
+                    resourceReferences == null ? List.of() : List.copyOf(resourceReferences);
+            propertyBlocks = propertyBlocks == null ? List.of() : List.copyOf(propertyBlocks);
+        }
+
         Control(
                 String name,
                 String type,

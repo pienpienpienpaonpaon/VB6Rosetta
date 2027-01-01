@@ -290,6 +290,39 @@ class HtmlRendererTest {
         assertTrue(html.contains("370 × 140 px"));
     }
 
+    @Test
+    void omitsFrameTitleWhenCaptionIsAbsentOrEmpty(@TempDir Path directory) throws IOException {
+        String form =
+                """
+                Begin VB.Form Frames
+                    Begin VB.Frame frNoCaption
+                        Left = 0
+                        Top = 0
+                        Width = 1500
+                        Height = 900
+                    End
+                    Begin VB.Frame frEmptyCaption
+                        Caption = ""
+                        Left = 0
+                        Top = 1000
+                        Width = 1500
+                        Height = 900
+                    End
+                    Begin VB.Frame frWithCaption
+                        Caption = "Details"
+                        Left = 0
+                        Top = 2000
+                        Width = 1500
+                        Height = 900
+                    End
+                End
+                """;
+        String html = render(form, directory);
+        assertFalse(html.contains("frame-title\">frNoCaption"));
+        assertFalse(html.contains("frame-title\"></span>"));
+        assertTrue(html.contains("<span class=\"frame-title\">Details</span>"));
+    }
+
     private static String render(String form, Path directory) throws IOException {
         ScreenIr ir = new FormParser().parse(form.lines().toList(), "inputs.frm");
         Path output = directory.resolve("inputs.html");
