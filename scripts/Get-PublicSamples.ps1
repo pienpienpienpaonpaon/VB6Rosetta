@@ -85,7 +85,7 @@ foreach ($segment in ($relativeRoot -split '[\\/]')) {
 # Non-cone patterns select source files and license metadata in any directory.
 $names = 'LICENSE', 'LICENCE', 'COPYING', 'COPYRIGHT', 'NOTICE', 'UNLICENSE',
     'THIRD_PARTY_LICENSE', 'THIRD-PARTY-LICENSE', 'THIRD_PARTY_NOTICE', 'THIRD-PARTY-NOTICE', 'THIRDPARTYNOTICE'
-$patterns = @('*.[Vv][Bb][Pp]', '*.[Ff][Rr][Mm]', '*.[Bb][Aa][Ss]', '*.[Cc][Ll][Ss]', '*.[Ff][Rr][Xx]')
+$patterns = @('*.[Vv][Bb][Pp]', '*.[Ff][Rr][Mm]', '*.[Bb][Aa][Ss]', '*.[Cc][Ll][Ss]', '*.[Ff][Rr][Xx]', '*.[Cc][Tt][Ll]', '*.[Cc][Tt][Xx]')
 foreach ($name in $names) {
     $pattern = foreach ($character in $name.ToCharArray()) {
         if ([char]::IsLetter($character)) {

@@ -418,8 +418,8 @@ class LlmManifestWriterTest {
         assertTrue(md.contains("| VB_Name | 元ファイル | 種別 | 状態 | IR | XAML | ロジック | ソース |"));
         assertTrue(md.contains("[source/frmMain.frm](source/frmMain.frm)"));
         assertTrue(md.contains("## プロジェクト参照（COM / ActiveX）"));
-        assertTrue(md.contains("Microsoft.Data.SqlClient / EF Core"));
-        assertTrue(md.contains("HttpClient + System.Xml.Linq"));
+        assertTrue(md.contains("接続先に対応する ADO.NET プロバイダーを確認"));
+        assertTrue(md.contains("HTTP は HttpClient、応答形式に応じたパーサーを使用"));
         assertTrue(md.contains("System.IO"));
         assertTrue(md.contains("WPF DataGrid"));
         assertTrue(md.contains("WPF TabControl"));

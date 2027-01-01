@@ -18,7 +18,7 @@ public final class Vb6Rosetta {
                               [--encoding cp932|utf-8|windows-1252|gbk]
                               [--mode hybrid|strict|regex]
                               [--targets html-xp,wpf-xaml,logic-md] [--include-source]
-                              [--export-source]
+                              [--export-source] [--export-assets]
                    vb6rosetta --help
             """;
 
@@ -73,9 +73,10 @@ public final class Vb6Rosetta {
             Set<Target> targets,
             boolean includeSource,
             boolean exportSource,
+            boolean exportAssets,
             boolean project) {
         private static final Set<String> BOOLEAN_FLAGS =
-                Set.of("--include-source", "--export-source");
+                Set.of("--include-source", "--export-source", "--export-assets");
         private static final Set<String> FLAGS =
                 Set.of(
                         "--input",
@@ -84,7 +85,8 @@ public final class Vb6Rosetta {
                         "--targets",
                         "--mode",
                         "--include-source",
-                        "--export-source");
+                        "--export-source",
+                        "--export-assets");
         private static final Set<String> MODES = Set.of("hybrid", "strict", "regex");
 
         static Options parse(String[] args) {
@@ -147,6 +149,7 @@ public final class Vb6Rosetta {
                     Set.copyOf(targets),
                     values.containsKey("--include-source"),
                     values.containsKey("--export-source"),
+                    values.containsKey("--export-assets"),
                     project);
         }
     }

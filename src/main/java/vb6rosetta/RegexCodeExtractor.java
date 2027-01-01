@@ -130,6 +130,7 @@ final class RegexCodeExtractor {
             String condition = text.substring(0, inline.end());
             facts.formMemberReads(condition, line);
             facts.regexReferences(condition, line);
+            facts.regexExpressionReferences(condition, line);
         } else {
             facts.regexStatement(text, line);
         }

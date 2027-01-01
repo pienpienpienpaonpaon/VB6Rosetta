@@ -45,6 +45,9 @@ final class CodeFacts {
     private static final Pattern LOAD =
             pattern("^(?<action>Load|Unload)\\s+(?<receiver>" + RECEIVER + ")$");
     private static final Pattern CALL = pattern("^(?:Call\\s+)?(" + MEMBER + ")\\b");
+    private static final Pattern EXPRESSION_REFERENCE =
+            pattern("(?<![\\p{L}\\p{N}_.])(" + MEMBER + ")(?![\\p{L}\\p{N}_])");
+    private static final Pattern NON_VALUE_PREFIX = pattern("\\b(?:AddressOf|New)\\s*$");
     private static final Pattern FILE =
             pattern(
                     "^(Open\\b.*?\\bFor\\s+(Append|Binary|Input|Output|Random)\\b"
@@ -99,6 +102,8 @@ final class CodeFacts {
                             + IDENTIFIER
                             + "))");
     private static final Pattern ASSIGNMENT_PREFIX = pattern("^(?:Let|Set)\\s+");
+    private static final Pattern ASSIGNABLE =
+            pattern("^(?:(?:Let|Set)\\s+)?" + MEMBER + "(?:\\s*\\([^)]*\\))*$");
     private static final Set<String> FORM_LIFECYCLE = Set.of("show", "hide", "load", "unload");
     private static final int MAX_DETAIL_LENGTH = 120;
     private static final Set<String> FORM_EVENTS =
@@ -200,6 +205,7 @@ final class CodeFacts {
     final List<CodeIr.Procedure> procedures = new ArrayList<>();
     final Set<CodeIr.Transition> transitions = new LinkedHashSet<>();
     final Set<CodeIr.Finding> findings = new LinkedHashSet<>();
+    final Set<CodeIr.ExpressionReference> expressionReferences = new LinkedHashSet<>();
     private final Map<String, String> formAliases = new HashMap<>();
     private final Map<String, String> controls = new HashMap<>();
     private final Map<String, String> moduleTypes = new HashMap<>();
@@ -290,8 +296,9 @@ final class CodeFacts {
     }
 
     void parameter(CodeIr.Parameter parameter, int line) {
+        localTypes.put(
+                key(parameter.name()), parameter.type() == null ? "Variant" : parameter.type());
         if (parameter.type() != null) {
-            localTypes.put(key(parameter.name()), parameter.type());
             risks(parameter.type(), line);
         }
         if (parameter.passing().equals("implicit ByRef")) {
@@ -338,17 +345,23 @@ final class CodeFacts {
             return;
         }
         Matcher declaration = DECLARATION.matcher(original);
-        if (procedure == null
-                && declaration.find()
-                && (declaration.group(1) != null || declaration.group(2) != null)) {
+        if (declaration.find() && (declaration.group(1) != null || declaration.group(2) != null)) {
             String detail = scope(declaration.group(1));
             if (declaration.group(2) != null) {
                 detail += " Const";
             }
             if (declaration.group(4) != null) {
-                detail += " As " + declaration.group(4);
+                String type = declaration.group(4);
+                detail +=
+                        pattern("\\bAs\\s+New\\b").matcher(declaration.group()).find()
+                                ? " As New " + type
+                                : " As " + type;
             }
-            add("MODULE_DECLARATION", declaration.group(3), detail, line);
+            String name = declaration.group(3);
+            add(procedure == null ? "MODULE_DECLARATION" : "LOCAL_DECLARATION", name, detail, line);
+            if (declaration.group(4) == null) {
+                (procedure == null ? moduleTypes : localTypes).putIfAbsent(key(name), "Variant");
+            }
             if (pattern("\\bWithEvents\\b").matcher(original).find()) {
                 eventSources.add(key(declaration.group(3)));
             }
@@ -481,6 +494,35 @@ final class CodeFacts {
         recordCall(name, "", line, false);
     }
 
+    void expressionReference(String name, int line) {
+        String reference = name.replaceAll("\\s+", "");
+        String target = reference.startsWith(".") ? withTarget() + reference : reference;
+        String folded = key(target);
+        if (procedure == null
+                || NON_CALLS.contains(folded)
+                || controls.containsKey(folded)
+                || typeOf(baseName(target)) != null
+                || target.equalsIgnoreCase(procedure)) {
+            return;
+        }
+        expressionReferences.add(new CodeIr.ExpressionReference(procedure, target, line, source));
+        if (declaredProcedures.contains(folded)) {
+            expressionCall(target, line);
+        }
+    }
+
+    void regexExpressionReferences(String text, int line) {
+        String masked = maskStrings(text);
+        Matcher references = EXPRESSION_REFERENCE.matcher(masked);
+        while (references.find()) {
+            if (NON_VALUE_PREFIX.matcher(masked.substring(0, references.start(1))).find()
+                    || masked.substring(references.end(1)).stripLeading().startsWith(":=")) {
+                continue;
+            }
+            expressionReference(references.group(1).strip(), line);
+        }
+    }
+
     void formMemberReads(String text, int line) {
         if (procedure == null || text == null || text.isBlank()) {
             return;
@@ -515,7 +557,15 @@ final class CodeFacts {
             transfer(original, line);
             fileOperation(original, line);
             if (pattern("(?<![:<>])=(?!=)").matcher(text).find()) {
-                assignment(original, line);
+                AssignmentParts parts = splitAssignment(original);
+                if (parts != null && ASSIGNABLE.matcher(parts.lhs()).matches()) {
+                    assignment(original, line);
+                    regexExpressionReferences(parts.rhs(), line);
+                } else {
+                    expression(original, line);
+                    formMemberReads(original, line);
+                    regexExpressionReferences(original, line);
+                }
             } else {
                 expression(original, line);
                 if (!LOAD.matcher(text).matches()
@@ -524,6 +574,7 @@ final class CodeFacts {
                     call(original, line);
                 }
                 formMemberReads(original, line);
+                regexExpressionReferences(original, line);
             }
         }
         regexReferences(original, line);
@@ -601,7 +652,14 @@ final class CodeFacts {
         String normalized =
                 action.substring(0, 1).toUpperCase(Locale.ROOT) + key(action.substring(1));
         transitions.add(
-                new CodeIr.Transition(procedure, normalized, resolved, modality, line, source));
+                new CodeIr.Transition(
+                        procedure,
+                        normalized,
+                        resolved,
+                        modality,
+                        line,
+                        source,
+                        target.replaceAll("\\s+", "")));
         return true;
     }
 
@@ -618,7 +676,7 @@ final class CodeFacts {
         if (detail.length() > MAX_DETAIL_LENGTH) {
             detail = detail.substring(0, MAX_DETAIL_LENGTH - 3) + "...";
         }
-        add("FORM_MEMBER_WRITE", member.qualified(), detail.isEmpty() ? "設定" : detail, line);
+        formMemberFinding("FORM_MEMBER_WRITE", member, detail.isEmpty() ? "設定" : detail, line);
     }
 
     private void recordFormMemberCall(String qualified, int line) {
@@ -632,8 +690,9 @@ final class CodeFacts {
                         existing.kind().equals("FORM_MEMBER_READ")
                                 && java.util.Objects.equals(existing.procedure(), procedure)
                                 && existing.line() == line
+                                && member.receiver().equalsIgnoreCase(existing.receiver())
                                 && target.equalsIgnoreCase(existing.target()));
-        add("FORM_MEMBER_CALL", target, "呼び出し", line);
+        formMemberFinding("FORM_MEMBER_CALL", member, "呼び出し", line);
     }
 
     private void recordFormMemberRead(String qualified, int line) {
@@ -650,10 +709,24 @@ final class CodeFacts {
                                                 && java.util.Objects.equals(
                                                         existing.procedure(), procedure)
                                                 && existing.line() == line
+                                                && member.receiver()
+                                                        .equalsIgnoreCase(existing.receiver())
                                                 && target.equalsIgnoreCase(existing.target()));
         if (!alreadyCalled) {
-            add("FORM_MEMBER_READ", target, "参照", line);
+            formMemberFinding("FORM_MEMBER_READ", member, "参照", line);
         }
+    }
+
+    private void formMemberFinding(String kind, FormMember member, String detail, int line) {
+        findings.add(
+                new CodeIr.Finding(
+                        kind,
+                        procedure,
+                        member.qualified(),
+                        detail,
+                        line,
+                        source,
+                        member.receiver()));
     }
 
     private FormMember resolveFormMember(String raw) {
@@ -683,7 +756,7 @@ final class CodeFacts {
         if (member.isEmpty() || FORM_LIFECYCLE.contains(key(member))) {
             return null;
         }
-        return new FormMember(form, member);
+        return new FormMember(form, member, receiver);
     }
 
     private String resolveKnownForm(String target) {
@@ -725,7 +798,7 @@ final class CodeFacts {
         return null;
     }
 
-    private record FormMember(String form, String member) {
+    private record FormMember(String form, String member, String receiver) {
         String qualified() {
             return form + "." + member;
         }

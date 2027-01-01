@@ -26,6 +26,18 @@ final class CrossReferenceAnalyzer {
     private static final Pattern INLINE_IF = CodeFacts.pattern("^If\\b.*?\\bThen\\s+");
     private static final Pattern ELSE = CodeFacts.pattern("\\s+Else\\s+");
     private static final Pattern AS_TYPE = CodeFacts.pattern("\\bAs\\s+(.+)$");
+    private static final Pattern SIMPLE_ASSIGNMENT =
+            CodeFacts.pattern(
+                    "^(?:(?:Let|Set)\\s+)?("
+                            + CodeFacts.IDENTIFIER
+                            + ")\\s*=\\s*("
+                            + CodeFacts.QUALIFIED
+                            + ")$");
+    private static final Pattern FLOW_START =
+            CodeFacts.pattern(
+                    "^(?:If\\b.*\\bThen$|For\\b.*|While\\b.*|Do(?:\\s+.*)?|Select Case\\b.*)$");
+    private static final Pattern FLOW_END =
+            CodeFacts.pattern("^(?:End If|Next|Wend|Loop|End Select)\\b");
 
     private CrossReferenceAnalyzer() {}
 
@@ -44,11 +56,22 @@ final class CrossReferenceAnalyzer {
     record CrossReferences(
             List<ScreenDataContract> screenDataContracts,
             List<GlobalSymbolRef> globalSymbols,
-            List<ProcedureCallerRef> moduleProcedureCallers) {
+            List<ProcedureCallerRef> moduleProcedureCallers,
+            List<CallResolution> procedureCallResolutions,
+            List<GetterReview> getterReviews) {
         CrossReferences {
             screenDataContracts = List.copyOf(screenDataContracts);
             globalSymbols = List.copyOf(globalSymbols);
             moduleProcedureCallers = List.copyOf(moduleProcedureCallers);
+            procedureCallResolutions = List.copyOf(procedureCallResolutions);
+            getterReviews = List.copyOf(getterReviews);
+        }
+
+        CrossReferences(
+                List<ScreenDataContract> contracts,
+                List<GlobalSymbolRef> globals,
+                List<ProcedureCallerRef> callers) {
+            this(contracts, globals, callers, List.of(), List.of());
         }
     }
 
@@ -62,10 +85,31 @@ final class CrossReferenceAnalyzer {
             String modality,
             int showLine,
             List<MemberAccess> inputs,
-            List<MemberAccess> outputs) {
+            List<MemberAccess> outputs,
+            String receiver,
+            List<FlowContext> flowContext,
+            List<ScreenExit> exitEvidence) {
         ScreenDataContract {
             inputs = List.copyOf(inputs);
             outputs = List.copyOf(outputs);
+            flowContext = List.copyOf(flowContext);
+            exitEvidence = List.copyOf(exitEvidence);
+        }
+
+        ScreenDataContract(
+                String fromFile,
+                String fromName,
+                String toFile,
+                String toName,
+                String procedure,
+                String action,
+                String modality,
+                int showLine,
+                List<MemberAccess> inputs,
+                List<MemberAccess> outputs) {
+            this(
+                    fromFile, fromName, toFile, toName, procedure, action, modality, showLine,
+                    inputs, outputs, null, List.of(), List.of());
         }
     }
 
@@ -75,7 +119,48 @@ final class CrossReferenceAnalyzer {
             String memberType,
             int line,
             String detail,
-            String source) {}
+            String source,
+            String assignmentTarget,
+            String assignmentTargetType) {
+        MemberAccess(
+                String kind,
+                String member,
+                String memberType,
+                int line,
+                String detail,
+                String source) {
+            this(kind, member, memberType, line, detail, source, null, null);
+        }
+    }
+
+    record FlowContext(String statement, int line) {}
+
+    record ScreenExit(String action, String procedure, int line, String source) {}
+
+    record GetterReview(
+            Site declaration,
+            String declaredReturnType,
+            Site assignment,
+            String assignedName,
+            String storageName,
+            String storageType,
+            boolean assignsGetterName,
+            List<String> concerns,
+            String source) {
+        GetterReview {
+            concerns = List.copyOf(concerns);
+        }
+    }
+
+    record CallResolution(
+            Site caller, String target, String status, List<Site> candidates, String source) {
+        CallResolution {
+            candidates = List.copyOf(candidates);
+        }
+    }
+
+    private record ModuleCalls(
+            List<ProcedureCallerRef> callers, List<CallResolution> resolutions) {}
 
     record GlobalSymbolRef(
             String symbol,
@@ -84,8 +169,36 @@ final class CrossReferenceAnalyzer {
             String declaration,
             int line,
             List<Site> readers,
-            List<Site> writers) {
+            List<Site> writers,
+            List<GlobalMemberRef> members) {
         GlobalSymbolRef {
+            readers = List.copyOf(readers);
+            writers = List.copyOf(writers);
+            members = List.copyOf(members);
+        }
+
+        GlobalSymbolRef(
+                String symbol,
+                String definedInFile,
+                String definedInModule,
+                String declaration,
+                int line,
+                List<Site> readers,
+                List<Site> writers) {
+            this(
+                    symbol,
+                    definedInFile,
+                    definedInModule,
+                    declaration,
+                    line,
+                    readers,
+                    writers,
+                    List.of());
+        }
+    }
+
+    record GlobalMemberRef(String member, List<Site> readers, List<Site> writers) {
+        GlobalMemberRef {
             readers = List.copyOf(readers);
             writers = List.copyOf(writers);
         }
@@ -117,11 +230,23 @@ final class CrossReferenceAnalyzer {
             }
         }
         List<PreparedUnit> prepared = units.stream().map(PreparedUnit::from).toList();
+        Map<String, PreparedUnit> preparedByFile =
+                prepared.stream()
+                        .collect(
+                                Collectors.toMap(
+                                        unit -> unit.source().sourceFile(),
+                                        unit -> unit,
+                                        (first, ignored) -> first));
         List<ScreenDataContract> contracts =
-                extractScreenDataContracts(report, unitsByFile, formsByKey);
+                extractScreenDataContracts(report, unitsByFile, formsByKey, preparedByFile);
         List<GlobalSymbolRef> globals = extractGlobalSymbols(prepared);
-        List<ProcedureCallerRef> callers = extractModuleProcedureCallers(units);
-        return new CrossReferences(contracts, globals, callers);
+        ModuleCalls calls = extractModuleProcedureCallers(units);
+        return new CrossReferences(
+                contracts,
+                globals,
+                calls.callers(),
+                calls.resolutions(),
+                extractGetterReviews(prepared));
     }
 
     static Path writeJson(Path output, CrossReferences refs) throws IOException {
@@ -186,7 +311,38 @@ final class CrossReferenceAnalyzer {
                         .append(" |\n");
             }
         }
+        if (!refs.getterReviews().isEmpty()) {
+            out.append("\n## プロパティの戻り値確認\n\n");
+            out.append("| 宣言 | 戻り値の宣言型 | 代入先 | 格納元 | 確認事項 |\n");
+            out.append("| --- | --- | --- | --- | --- |\n");
+            for (GetterReview review : refs.getterReviews()) {
+                out.append("| ")
+                        .append(formatSites(List.of(review.declaration())))
+                        .append(" | ")
+                        .append(tableCell(review.declaredReturnType()))
+                        .append(" | ")
+                        .append(inlineCell(review.assignedName()))
+                        .append(" (L")
+                        .append(review.assignment().line())
+                        .append(") | ")
+                        .append(inlineCell(review.storageName() + " As " + review.storageType()))
+                        .append(" | ")
+                        .append(
+                                review.concerns().stream()
+                                        .map(CrossReferenceAnalyzer::getterConcern)
+                                        .collect(Collectors.joining("<br>")))
+                        .append(" |\n");
+            }
+        }
         return out.toString();
+    }
+
+    private static String getterConcern(String kind) {
+        return switch (kind) {
+            case "assignment_target_differs_from_getter" -> "代入先がプロパティ名と異なる";
+            case "storage_type_differs_from_declared_return_type" -> "格納元の型が戻り値の宣言型と異なる";
+            default -> tableCell(kind);
+        };
     }
 
     static void appendScreenDataContractsTable(
@@ -220,7 +376,8 @@ final class CrossReferenceAnalyzer {
     private static List<ScreenDataContract> extractScreenDataContracts(
             ProjectReport report,
             Map<String, UnitSource> unitsByFile,
-            Map<String, UnitSource> formsByKey) {
+            Map<String, UnitSource> formsByKey,
+            Map<String, PreparedUnit> preparedByFile) {
         Map<String, Map<String, String>> memberTypesCache = new HashMap<>();
         List<ScreenDataContract> contracts = new ArrayList<>();
         for (ProjectReport.Transition transition : report.transitions()) {
@@ -245,11 +402,35 @@ final class CrossReferenceAnalyzer {
                                     targetUnit.sourceFile(),
                                     ignored -> collectPublicMemberTypes(targetUnit.code()));
             String prefix = key(toName) + ".";
+            String receiver = evidence.receiver();
+            List<CodeIr.Transition> sameReceiver =
+                    sourceUnit.code().transitions().stream()
+                            .filter(
+                                    item ->
+                                            "Show".equals(item.action())
+                                                    || "Load".equals(item.action()))
+                            .filter(item -> Objects.equals(item.procedure(), evidence.procedure()))
+                            .filter(item -> item.target().equalsIgnoreCase(toName))
+                            .filter(item -> matchesReceiver(receiver, item.receiver()))
+                            .toList();
+            int previousOpen =
+                    sameReceiver.stream()
+                            .mapToInt(CodeIr.Transition::line)
+                            .filter(line -> line < evidence.line())
+                            .max()
+                            .orElse(0);
+            int nextOpen =
+                    sameReceiver.stream()
+                            .mapToInt(CodeIr.Transition::line)
+                            .filter(line -> line > evidence.line())
+                            .min()
+                            .orElse(Integer.MAX_VALUE);
             List<MemberAccess> inputs = new ArrayList<>();
             List<MemberAccess> outputs = new ArrayList<>();
             for (CodeIr.Finding finding : sourceUnit.code().findings()) {
                 if (!Objects.equals(finding.procedure(), evidence.procedure())
-                        || finding.target() == null) {
+                        || finding.target() == null
+                        || !matchesReceiver(receiver, finding.receiver())) {
                     continue;
                 }
                 if (!key(finding.target()).startsWith(prefix)) {
@@ -257,7 +438,8 @@ final class CrossReferenceAnalyzer {
                 }
                 String member = finding.target().substring(prefix.length());
                 String memberType = memberTypes.get(key(member));
-                if (finding.line() < evidence.line()
+                if (finding.line() > previousOpen
+                        && finding.line() < evidence.line()
                         && ("FORM_MEMBER_WRITE".equals(finding.kind())
                                 || "FORM_MEMBER_CALL".equals(finding.kind()))) {
                     inputs.add(
@@ -269,8 +451,12 @@ final class CrossReferenceAnalyzer {
                                     finding.detail(),
                                     finding.source()));
                 } else if (finding.line() > evidence.line()
+                        && finding.line() < nextOpen
                         && ("FORM_MEMBER_READ".equals(finding.kind())
                                 || "FORM_MEMBER_CALL".equals(finding.kind()))) {
+                    String assignmentTarget =
+                            assignedDestination(
+                                    preparedByFile.get(sourceUnit.sourceFile()), finding, member);
                     outputs.add(
                             new MemberAccess(
                                     finding.kind(),
@@ -278,10 +464,17 @@ final class CrossReferenceAnalyzer {
                                     memberType,
                                     finding.line(),
                                     finding.detail(),
-                                    finding.source()));
+                                    finding.source(),
+                                    assignmentTarget,
+                                    assignmentTarget == null
+                                            ? null
+                                            : declaredType(
+                                                    sourceUnit,
+                                                    finding.procedure(),
+                                                    assignmentTarget)));
                 }
             }
-            if (inputs.isEmpty() && outputs.isEmpty()) {
+            if (inputs.isEmpty() && outputs.isEmpty() && !"vbModal".equals(evidence.modality())) {
                 continue;
             }
             Comparator<MemberAccess> order =
@@ -307,9 +500,77 @@ final class CrossReferenceAnalyzer {
                             modality,
                             evidence.line(),
                             inputs,
-                            outputs));
+                            outputs,
+                            receiver,
+                            flowAt(preparedByFile.get(sourceUnit.sourceFile()), evidence),
+                            screenExits(targetUnit)));
         }
         return contracts;
+    }
+
+    private static boolean matchesReceiver(String first, String second) {
+        return first == null || second == null || first.equalsIgnoreCase(second);
+    }
+
+    private static List<ScreenExit> screenExits(UnitSource target) {
+        if (target == null || target.code() == null) {
+            return List.of();
+        }
+        return target.code().transitions().stream()
+                .filter(item -> "Hide".equals(item.action()) || "Unload".equals(item.action()))
+                .filter(item -> target.unitName().equalsIgnoreCase(item.target()))
+                .map(
+                        item ->
+                                new ScreenExit(
+                                        item.action(),
+                                        item.procedure(),
+                                        item.line(),
+                                        item.source()))
+                .toList();
+    }
+
+    private static List<FlowContext> flowAt(PreparedUnit unit, CodeIr.Transition transition) {
+        List<FlowContext> nested = new ArrayList<>();
+        if (unit == null) {
+            return nested;
+        }
+        for (PreparedLine line : unit.lines()) {
+            if (line.lineNumber() > transition.line()) {
+                break;
+            }
+            if (!Objects.equals(line.procedure(), transition.procedure())) {
+                continue;
+            }
+            for (String statement : line.statements()) {
+                if (FLOW_START.matcher(statement).matches()) {
+                    nested.add(new FlowContext(statement, line.lineNumber()));
+                } else if (FLOW_END.matcher(statement).find() && !nested.isEmpty()) {
+                    nested.removeLast();
+                }
+            }
+        }
+        return nested;
+    }
+
+    private static String assignedDestination(
+            PreparedUnit unit, CodeIr.Finding finding, String member) {
+        if (unit == null || finding.receiver() == null) {
+            return null;
+        }
+        String value = finding.receiver() + "." + member;
+        for (PreparedLine line : unit.lines()) {
+            if (line.lineNumber() != finding.line()) {
+                continue;
+            }
+            for (String statement : line.statements()) {
+                Matcher assignment = SIMPLE_ASSIGNMENT.matcher(statement);
+                if (assignment.matches()
+                        && value.equalsIgnoreCase(assignment.group(2).replaceAll("\\s+", ""))) {
+                    return assignment.group(1);
+                }
+            }
+        }
+        return null;
     }
 
     private static Map<String, String> collectPublicMemberTypes(CodeIr code) {
@@ -391,6 +652,14 @@ final class CrossReferenceAnalyzer {
                                     + "(?:\\([^)]*\\)|\\.[^=]+)?\\s*(?<![:<>])=(?!=)");
             Set<Site> readers = new LinkedHashSet<>();
             Set<Site> writers = new LinkedHashSet<>();
+            Map<String, MemberSites> members = new LinkedHashMap<>();
+            Pattern memberPattern =
+                    CodeFacts.pattern(
+                            "(?<![\\p{L}\\p{N}_.])"
+                                    + quoted
+                                    + "\\s*\\.\\s*("
+                                    + CodeFacts.IDENTIFIER
+                                    + ")");
             for (PreparedUnit unit : units) {
                 String file = unit.source().sourceFile();
                 String unitName = unit.source().unitName();
@@ -403,14 +672,28 @@ final class CrossReferenceAnalyzer {
                     }
                     boolean written = false;
                     boolean read = false;
+                    Site site = new Site(file, unitName, line.procedure(), line.lineNumber());
                     for (String statement : line.statements()) {
-                        if (writePattern.matcher(statement).find()) {
+                        Matcher write = writePattern.matcher(statement);
+                        boolean writesSymbol = write.find();
+                        if (writesSymbol) {
                             written = true;
                         } else if (wordPattern.matcher(statement).find()) {
                             read = true;
                         }
+                        Matcher member = memberPattern.matcher(statement);
+                        while (member.find()) {
+                            String name = member.group(1);
+                            MemberSites sites =
+                                    members.computeIfAbsent(
+                                            key(name), ignored -> new MemberSites(name));
+                            if (writesSymbol && member.end() < write.end()) {
+                                sites.writers().add(site);
+                            } else {
+                                sites.readers().add(site);
+                            }
+                        }
                     }
-                    Site site = new Site(file, unitName, line.procedure(), line.lineNumber());
                     if (written) {
                         writers.add(site);
                     } else if (read) {
@@ -426,12 +709,116 @@ final class CrossReferenceAnalyzer {
                             def.declaration(),
                             def.line(),
                             List.copyOf(readers),
-                            List.copyOf(writers)));
+                            List.copyOf(writers),
+                            members.values().stream()
+                                    .map(
+                                            member ->
+                                                    new GlobalMemberRef(
+                                                            member.name(),
+                                                            List.copyOf(member.readers()),
+                                                            List.copyOf(member.writers())))
+                                    .toList()));
         }
         return refs;
     }
 
-    private static List<ProcedureCallerRef> extractModuleProcedureCallers(List<UnitSource> units) {
+    private static List<GetterReview> extractGetterReviews(List<PreparedUnit> units) {
+        List<GetterReview> reviews = new ArrayList<>();
+        for (PreparedUnit prepared : units) {
+            UnitSource unit = prepared.source();
+            if (unit.code() == null) {
+                continue;
+            }
+            for (CodeIr.Procedure proc : unit.code().procedures()) {
+                if (!"Property Get".equalsIgnoreCase(proc.kind())) {
+                    continue;
+                }
+                for (PreparedLine line : prepared.lines()) {
+                    if (line.lineNumber() <= proc.lineStart()
+                            || line.lineNumber() >= proc.lineEnd()) {
+                        continue;
+                    }
+                    for (String statement : line.statements()) {
+                        GetterReview review =
+                                getterReview(unit, proc, line.lineNumber(), statement);
+                        if (review != null) {
+                            reviews.add(review);
+                        }
+                    }
+                }
+            }
+        }
+        return reviews;
+    }
+
+    private static GetterReview getterReview(
+            UnitSource unit, CodeIr.Procedure proc, int line, String statement) {
+        Matcher matcher = SIMPLE_ASSIGNMENT.matcher(statement);
+        if (!matcher.matches()) {
+            return null;
+        }
+        String assignedName = matcher.group(1);
+        String storageName = matcher.group(2).replaceAll("\\s+", "");
+        String storageType = declaredType(unit, proc.name(), storageName);
+        if (storageType == null) {
+            return null;
+        }
+        String assignedType = declaredType(unit, proc.name(), assignedName);
+        boolean assignsGetterName = assignedName.equalsIgnoreCase(proc.name());
+        List<String> concerns = new ArrayList<>();
+        if (!assignsGetterName && assignedType == null) {
+            concerns.add("assignment_target_differs_from_getter");
+        }
+        if ((assignsGetterName || assignedType == null)
+                && proc.returnType() != null
+                && !proc.returnType().equalsIgnoreCase(storageType)) {
+            concerns.add("storage_type_differs_from_declared_return_type");
+        }
+        return concerns.isEmpty()
+                ? null
+                : new GetterReview(
+                        new Site(unit.sourceFile(), unit.unitName(), proc.name(), proc.lineStart()),
+                        proc.returnType(),
+                        new Site(unit.sourceFile(), unit.unitName(), proc.name(), line),
+                        assignedName,
+                        storageName,
+                        storageType,
+                        assignsGetterName,
+                        concerns,
+                        proc.source());
+    }
+
+    private static String declaredType(UnitSource unit, String procedure, String name) {
+        String moduleType = null;
+        for (CodeIr.Finding finding : unit.code().findings()) {
+            if (!("LOCAL_DECLARATION".equals(finding.kind())
+                            || "MODULE_DECLARATION".equals(finding.kind()))
+                    || !name.equalsIgnoreCase(finding.target())) {
+                continue;
+            }
+            Matcher type = AS_TYPE.matcher(finding.detail());
+            String declared =
+                    type.find() ? type.group(1).replaceFirst("(?i)^New\\s+", "") : "Variant";
+            if (procedure != null && procedure.equalsIgnoreCase(finding.procedure())) {
+                return declared;
+            }
+            if (finding.procedure() == null) {
+                moduleType = declared;
+            }
+        }
+        for (CodeIr.Procedure proc : unit.code().procedures()) {
+            if (proc.name().equalsIgnoreCase(procedure)) {
+                for (CodeIr.Parameter parameter : proc.params()) {
+                    if (name.equalsIgnoreCase(parameter.name())) {
+                        return parameter.type() == null ? "Variant" : parameter.type();
+                    }
+                }
+            }
+        }
+        return moduleType;
+    }
+
+    private static ModuleCalls extractModuleProcedureCallers(List<UnitSource> units) {
         Map<String, List<ProcAccumulator>> byName = new HashMap<>();
         List<ProcAccumulator> all = new ArrayList<>();
         for (UnitSource unit : units) {
@@ -442,66 +829,131 @@ final class CrossReferenceAnalyzer {
                 if (!isPublicOrDefault(proc.scope())) {
                     continue;
                 }
-                ProcAccumulator acc =
-                        new ProcAccumulator(
-                                unit.unitName(),
-                                unit.sourceFile(),
-                                proc.name(),
-                                fullSignature(proc),
-                                proc.lineStart());
+                ProcAccumulator acc = new ProcAccumulator(unit.unitName(), unit.sourceFile(), proc);
                 all.add(acc);
                 byName.computeIfAbsent(key(proc.name()), ignored -> new ArrayList<>()).add(acc);
             }
         }
+        List<CallResolution> resolutions = new ArrayList<>();
         for (UnitSource unit : units) {
             if (unit.code() == null) {
                 continue;
             }
+            Map<CallKey, Boolean> callSites = new LinkedHashMap<>();
             for (CodeIr.Finding finding : unit.code().findings()) {
-                if (!"CALL".equals(finding.kind()) || finding.target() == null) {
-                    continue;
-                }
-                String target = finding.target();
-                int dot = target.lastIndexOf('.');
-                String qualifier = dot >= 0 ? target.substring(0, dot) : null;
-                String name = dot >= 0 ? target.substring(dot + 1) : target;
-                List<ProcAccumulator> candidates = byName.get(key(name));
-                if (candidates == null) {
-                    continue;
-                }
-                for (ProcAccumulator acc : candidates) {
-                    if (qualifier != null && !qualifier.equalsIgnoreCase(acc.moduleName)) {
-                        continue;
-                    }
-                    if (unit.sourceFile().equals(acc.sourceFile) && finding.line() == acc.line) {
-                        continue;
-                    }
-                    acc.callers.add(
-                            new Site(
-                                    unit.sourceFile(),
-                                    unit.unitName(),
+                if ("CALL".equals(finding.kind()) && finding.target() != null) {
+                    callSites.put(
+                            new CallKey(
                                     finding.procedure(),
-                                    finding.line()));
+                                    finding.target(),
+                                    finding.line(),
+                                    finding.source()),
+                            false);
                 }
+            }
+            for (CodeIr.ExpressionReference reference : unit.code().expressionReferences()) {
+                String target = reference.target();
+                String name = target.substring(target.lastIndexOf('.') + 1);
+                if (byName.containsKey(key(name))) {
+                    callSites.putIfAbsent(
+                            new CallKey(
+                                    reference.procedure(),
+                                    target,
+                                    reference.line(),
+                                    reference.source()),
+                            true);
+                }
+            }
+            for (var entry : callSites.entrySet()) {
+                resolveProcedureCall(unit, entry.getKey(), entry.getValue(), byName, resolutions);
             }
         }
         all.sort(
                 Comparator.comparing(
                                 (ProcAccumulator acc) -> acc.moduleName,
                                 String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(acc -> acc.procedure, String.CASE_INSENSITIVE_ORDER)
-                        .thenComparingInt(acc -> acc.line));
-        return all.stream()
-                .map(
-                        acc ->
-                                new ProcedureCallerRef(
-                                        acc.moduleName,
-                                        acc.sourceFile,
-                                        acc.procedure,
-                                        acc.signature,
-                                        acc.line,
-                                        List.copyOf(acc.callers)))
-                .toList();
+                        .thenComparing(acc -> acc.definition.name(), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparingInt(acc -> acc.definition.lineStart()));
+        List<ProcedureCallerRef> callers =
+                all.stream()
+                        .map(
+                                acc ->
+                                        new ProcedureCallerRef(
+                                                acc.moduleName,
+                                                acc.sourceFile,
+                                                acc.definition.name(),
+                                                fullSignature(acc.definition),
+                                                acc.definition.lineStart(),
+                                                List.copyOf(acc.callers)))
+                        .toList();
+        return new ModuleCalls(callers, resolutions);
+    }
+
+    private static void resolveProcedureCall(
+            UnitSource unit,
+            CallKey call,
+            boolean bareExpression,
+            Map<String, List<ProcAccumulator>> byName,
+            List<CallResolution> resolutions) {
+        Site caller = new Site(unit.sourceFile(), unit.unitName(), call.procedure(), call.line());
+        String target = call.target();
+        int dot = target.lastIndexOf('.');
+        String qualifier = dot >= 0 ? target.substring(0, dot) : null;
+        String name = dot >= 0 ? target.substring(dot + 1) : target;
+        if (declaredType(unit, call.procedure(), qualifier == null ? name : qualifier) != null) {
+            return;
+        }
+        List<CodeIr.Procedure> own =
+                unit.code().procedures().stream()
+                        .filter(proc -> proc.name().equalsIgnoreCase(name))
+                        .filter(proc -> !bareExpression || acceptsBareExpression(proc))
+                        .toList();
+        List<ProcAccumulator> candidates =
+                byName.getOrDefault(key(name), List.of()).stream()
+                        .filter(
+                                acc ->
+                                        qualifier != null
+                                                ? qualifier.equalsIgnoreCase(acc.moduleName)
+                                                : own.isEmpty()
+                                                        || unit.sourceFile().equals(acc.sourceFile))
+                        .filter(acc -> !bareExpression || acceptsBareExpression(acc.definition))
+                        .toList();
+        List<Site> definitions = candidates.stream().map(ProcAccumulator::site).toList();
+        if (qualifier == null && definitions.isEmpty() && !own.isEmpty()) {
+            definitions =
+                    own.stream()
+                            .map(
+                                    proc ->
+                                            new Site(
+                                                    unit.sourceFile(),
+                                                    unit.unitName(),
+                                                    proc.name(),
+                                                    proc.lineStart()))
+                            .toList();
+        }
+        if (bareExpression && definitions.isEmpty()) {
+            return;
+        }
+        if (candidates.size() == 1) {
+            candidates.getFirst().callers.add(caller);
+        }
+        String status =
+                switch (definitions.size()) {
+                    case 0 -> "unresolved";
+                    case 1 -> "resolved";
+                    default -> "candidate";
+                };
+        resolutions.add(new CallResolution(caller, target, status, definitions, call.source()));
+    }
+
+    private static boolean acceptsBareExpression(CodeIr.Procedure proc) {
+        return ("Function".equalsIgnoreCase(proc.kind())
+                        || "Property Get".equalsIgnoreCase(proc.kind()))
+                && proc.params().stream()
+                        .allMatch(
+                                param ->
+                                        param.optional()
+                                                || "ParamArray".equalsIgnoreCase(param.passing()));
     }
 
     private static List<String> splitStatements(String maskedLine) {
@@ -600,7 +1052,23 @@ final class CrossReferenceAnalyzer {
                         access -> {
                             String type =
                                     access.memberType() == null ? "" : ": " + access.memberType();
-                            return inlineCell(access.member() + type) + " (L" + access.line() + ")";
+                            String destination =
+                                    access.assignmentTarget() == null
+                                            ? ""
+                                            : " → "
+                                                    + inlineCell(
+                                                            access.assignmentTarget()
+                                                                    + (access.assignmentTargetType()
+                                                                                    == null
+                                                                            ? ""
+                                                                            : ": "
+                                                                                    + access
+                                                                                            .assignmentTargetType()));
+                            return inlineCell(access.member() + type)
+                                    + destination
+                                    + " (L"
+                                    + access.line()
+                                    + ")";
                         })
                 .collect(Collectors.joining("<br>"));
     }
@@ -639,7 +1107,15 @@ final class CrossReferenceAnalyzer {
         return text.toLowerCase(Locale.ROOT);
     }
 
+    private record CallKey(String procedure, String target, int line, String source) {}
+
     private record SymbolKey(String file, String symbolKey, int line) {}
+
+    private record MemberSites(String name, Set<Site> readers, Set<Site> writers) {
+        MemberSites(String name) {
+            this(name, new LinkedHashSet<>(), new LinkedHashSet<>());
+        }
+    }
 
     private record SymbolDef(
             String symbol,
@@ -679,22 +1155,17 @@ final class CrossReferenceAnalyzer {
     private static final class ProcAccumulator {
         private final String moduleName;
         private final String sourceFile;
-        private final String procedure;
-        private final String signature;
-        private final int line;
+        private final CodeIr.Procedure definition;
         private final Set<Site> callers = new LinkedHashSet<>();
 
-        private ProcAccumulator(
-                String moduleName,
-                String sourceFile,
-                String procedure,
-                String signature,
-                int line) {
+        private ProcAccumulator(String moduleName, String sourceFile, CodeIr.Procedure definition) {
             this.moduleName = moduleName;
             this.sourceFile = sourceFile;
-            this.procedure = procedure;
-            this.signature = signature;
-            this.line = line;
+            this.definition = definition;
+        }
+
+        private Site site() {
+            return new Site(sourceFile, moduleName, definition.name(), definition.lineStart());
         }
     }
 }

@@ -1,5 +1,6 @@
 package vb6rosetta;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,11 +11,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -615,10 +619,81 @@ class ProjectGeneratorTest {
         assertTrue(index.contains("[source/Main.bas](source/Main.bas)"));
         assertTrue(index.contains("[source/Payment.cls](source/Payment.cls)"));
         assertTrue(index.contains("## プロジェクト参照（COM / ActiveX）"));
-        assertTrue(index.contains("Microsoft.Data.SqlClient / EF Core"));
-        assertTrue(index.contains("HttpClient + System.Xml.Linq"));
+        assertTrue(index.contains("接続先に対応する ADO.NET プロバイダーを確認"));
+        assertTrue(index.contains("HTTP は HttpClient、応答形式に応じたパーサーを使用"));
         assertTrue(index.contains("WPF DataGrid"));
         assertTrue(index.contains("Reference=malformed-reference-line"));
+    }
+
+    @Test
+    void indexesMigrationContractsAndExportsOnlyRequestedResources() throws IOException {
+        Path input = Files.createDirectory(temp.resolve("in"));
+        Path project =
+                write(input.resolve("Example.vbp"), "Form=Example.frm\nStartup=\"Example\"\n");
+        write(
+                input.resolve("Example.frm"),
+                """
+                Begin VB.Form Example
+                    Picture = "Picture.frx":&H0004&
+                    Icon = "Missing.frx":0000
+                    MouseIcon = "Picture.frx":0000
+                End
+                Attribute VB_Name = "Example"
+                """);
+        byte[] gif = Base64.getDecoder().decode("R0lGODlhAQABAAAAACwAAAAAAQABAAA=");
+        byte[] frx =
+                ByteBuffer.allocate(16 + gif.length)
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                        .putInt(0)
+                        .putInt(gif.length + 8)
+                        .putInt(0x746C)
+                        .putInt(gif.length)
+                        .put(gif)
+                        .array();
+        Files.write(input.resolve("picture.frx"), frx);
+
+        Path defaultOutput = temp.resolve("no-export");
+        assertEquals(0, run(project, defaultOutput, "--targets", "logic-md").exitCode());
+        JsonNode defaultManifest = JSON.readTree(defaultOutput.resolve("manifest.json").toFile());
+        Path defaultIndex =
+                defaultOutput.resolve(
+                        defaultManifest.at("/files/0/artifacts/resourceIndex").asText());
+        assertEquals(
+                "not_requested",
+                JSON.readTree(defaultIndex.toFile()).get(0).path("extraction").asText());
+        assertFalse(defaultManifest.path("migrationArtifacts").has("projectSource"));
+        assertFalse(Files.exists(defaultOutput.resolve("migration/resources")));
+
+        Path output = temp.resolve("with-export");
+        assertEquals(
+                0,
+                run(project, output, "--targets", "wpf-xaml", "--export-source", "--export-assets")
+                        .exitCode());
+        JsonNode manifest = JSON.readTree(output.resolve("manifest.json").toFile());
+        assertTrue(
+                Files.isRegularFile(
+                        output.resolve(
+                                manifest.at("/migrationArtifacts/runtimeContract").asText())));
+        assertTrue(
+                Files.isRegularFile(
+                        output.resolve(manifest.at("/files/0/artifacts/uiContract").asText())));
+        assertArrayEquals(
+                Files.readAllBytes(project),
+                Files.readAllBytes(
+                        output.resolve(manifest.at("/migrationArtifacts/projectSource").asText())));
+        JsonNode resources =
+                JSON.readTree(
+                        output.resolve(manifest.at("/files/0/artifacts/resourceIndex").asText())
+                                .toFile());
+        JsonNode picture = resources.get(0);
+        assertEquals("extracted", picture.path("extraction").asText());
+        assertEquals(2, picture.path("line").asInt());
+        assertArrayEquals(gif, Files.readAllBytes(output.resolve(picture.path("asset").asText())));
+        assertArrayEquals(
+                frx, Files.readAllBytes(output.resolve(picture.path("container").asText())));
+        assertEquals("unavailable", resources.get(1).path("extraction").asText());
+        assertEquals("container_only", resources.get(2).path("extraction").asText());
+        assertEquals(picture.path("container"), resources.get(2).path("container"));
     }
 
     @Test

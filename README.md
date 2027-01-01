@@ -60,7 +60,8 @@ docker run --rm --network none `
 | `--mode` | `hybrid`（既定）は AST で解析し、構文エラー時に正規表現で補完。`strict` は AST の診断を記録。`regex` は正規表現で抽出。 |
 | `--targets` | `html-xp,wpf-xaml,logic-md` の中からカンマ区切りで指定。単体フォームの既定は `html-xp`、プロジェクトの既定は 3 種類。 |
 | `--include-source` | ロジック Markdown にモジュールヘッダー・宣言部（プロシージャを含まない `.cls`/`.bas` を含む）と各プロシージャの元コードを掲載。既定は元行番号を記載。 |
-| `--export-source` | 入力ソースを UTF-8・LF に正規化して `source/<stem><元拡張子>` へ出力し、`report.json` / `manifest.json` / `LLM_INDEX.md` にリンクを記録（単体 `.frm` と `.vbp` の両方に対応）。 |
+| `--export-source` | 入力ソースを UTF-8・LF に正規化して `source/<stem><元拡張子>` へ出力。プロジェクト入力では元バイト列の `.vbp` も `source/project/` へ出力し、`manifest.json` と `LLM_INDEX.md` にリンクを記録。 |
+| `--export-assets` | 画面定義が参照する入力ディレクトリ内の FRX/CTX を `migration/resources/` に同梱。32 MiB 以下の対応 StdPicture 画像（JPEG、PNG、GIF、BMP）は個別に抽出。 |
 
 画面定義を読めたフォームはすべて IR を生成します。プロジェクトの `.vbp` に含まれる `Reference=` / `Object=` 参照も `report.json`（`dependencies`）、`manifest.json`（`projectDependencies`）、`LLM_INDEX.md`（置換候補付きの参照テーブル）へ出力します。プロジェクトで `html-xp` を指定すると `index.html` から画面や遷移、Mermaid による画面遷移・関係図（起動起点・MDI 親子グルーピング・モジュール起点・フィルタ切替・ズーム・Mermaid コピー・SVG 保存・ノードクリック遷移）を確認でき、各 HTML ページ上部固定のパンくずリストと関連リンクから `index.html` や画面遷移図へ 1 クリックで戻れます。`html-xp` または `logic-md` を指定すると、Mermaid 図と遷移一覧テーブルを含む `transitions.md` も出力ルートへ生成します。一部の参照先が読めない場合も解析できたファイルの生成を続け、失敗を `report.json` に記録して終了コード 1 を返します。プロジェクトのディレクトリ外を指す参照はエラーとして記録します。
 
@@ -68,7 +69,7 @@ docker run --rm --network none `
 
 `mvn test` には、CP932・CRLF で保存した正常フォームと異常フォームのテストが含まれます。SSTab の所属と座標、コントロール配列、日本語の文字、未知の OCX の診断を確認します。公開ソースの再検証では固定コミットを使います。[サンプル一覧](./scripts/public-samples.json)
 
-公開ソースが必要になったら、PowerShell でリポジトリルートから取得スクリプトを実行します。サンプル一覧の URL と完全なコミット SHA を使い、Git の追跡対象外である `testdata/repos/` に復元します。新規取得では VB6 ソース、`.frx`、ライセンス関連ファイルを展開し、改行と文字コードはコミットに保存されたバイト列のまま保持します。固定コミットで変更のない既存チェックアウトは再利用します。版や内容が異なる場合は、該当ディレクトリを表示して終了します。
+公開ソースが必要になったら、PowerShell でリポジトリルートから取得スクリプトを実行します。サンプル一覧の URL と完全なコミット SHA を使い、Git の追跡対象外である `testdata/repos/` に復元します。新規取得では VB6 ソース（`.vbp`、`.frm`、`.bas`、`.cls`、`.ctl`）、`.frx`/`.ctx`、ライセンス関連ファイルを展開し、改行と文字コードはコミットに保存されたバイト列のまま保持します。固定コミットで変更のない既存チェックアウトは再利用します。版や内容が異なる場合は、該当ディレクトリを表示して終了します。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/Get-PublicSamples.ps1
@@ -83,9 +84,18 @@ mvn '-Dvb6.samples.root=testdata/repos' '-Dtest=PublicSampleTest' test
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/Test-PublicSamples.ps1 -Image vb6rosetta:latest
 ```
 
-JUnit は代表フォームとプロジェクトを変換し、キャプション、ローカル資産、画面遷移とコード解析結果を照合します。Docker のスクリプトは版を確認して許可拡張子のファイルだけを隔離し、読み取り専用の入力と `--network none` で CLI を実行します。出力は `target/public-samples/` に保存されます。[検証結果](./doc/task/2026-12-31-vb6-sample-validation/実施ログ.md)・[修正計画](./doc/task/2026-12-31-vb6-sample-validation/計画.md)
+JUnit は代表フォームとプロジェクトを変換し、キャプション、ローカル資産、画面遷移とコード解析結果を照合します。Docker のスクリプトは既定で `.vbp` を持つサンプルをプロジェクト単位（`html-xp,wpf-xaml,logic-md`）で一括生成し、`index.html`、`transitions.md`、`LLM_INDEX.md`、`manifest.json`、`cross_references.*`、`report.json` の全成果物、XAML の XML 妥当性、代表フォームのキャプション・HTML 資産を検証します（`.vbp` のないサンプルは単体フォームとして検証）。`-Id`（対象絞り込み）、`-Targets`（出力種別）、`-IncludeSource`、`-ExportSource`、`-ExportAssets`、`-FormsOnly`（単体フォームのみ検証）を指定できます。入力は許可拡張子のファイルだけを隔離し、読み取り専用マウントと `--network none` で CLI を実行します。出力は `target/public-samples/` に保存されます。[検証結果](./doc/task/2026-12-31-vb6-sample-validation/実施ログ.md)・[修正計画](./doc/task/2026-12-31-vb6-sample-validation/計画.md)
 
 ## 解析範囲
+
+LLM に移植を依頼するときは、`manifest.json` の `migrationArtifacts` とファイルごとの `artifacts` から必要な情報を参照できます。
+
+| 成果物 | 内容 |
+| --- | --- |
+| `cross_references.json` | 画面間のデータ受け渡し、共有変数、共通プロシージャの参照元（プロジェクト入力）。 |
+| `migration/*.ui.json` | 元コントロールと生成 XAML の対応、イベント、グリッド、UI の状態変更と操作シナリオ候補。操作候補はソース上の根拠から構成した確認項目です。 |
+| `migration/runtime_contract.json` | INI のセクション・キー、DB の SQL・パラメーター・トランザクション、HTTP 呼び出しなどの静的解析。DB スキーマや運用環境の設定値は別途確認が必要です。 |
+| `migration/*.resources.json` | FRX/CTX の参照元、プロパティ、オフセット、解決・抽出状況。`--export-assets` で抽出または同梱したファイルへのリンクを含みます。 |
 
 画面定義から標準コントロール、MDI メニュー、`SSTab`、グリッド、データバインドを抽出します。コード解析はイベント、プロシージャ、画面遷移、動的 UI、外部 I/O と移植上の注意を元行番号とともに記録します。未対応 OCX と `.frx` の代替表示は HTML と XAML に明記し、XAML の移植課題は `xaml/xaml_migration_report.md` で確認できます。`html-xp` ターゲットを併用すると、オフライン閲覧用の `logic/*_logic.html`、`xaml/*.xaml.html`、`xaml/xaml_migration_report.html` も生成し、目次・シンタックスハイライト・Mermaid 図・TODO ジャンプ・原文切替を利用できます（生の `.md` と `.xaml` も従来どおり出力します）。[構想設計書](./vb6画面-設計書再生成ツール-構想設計書.md)
 

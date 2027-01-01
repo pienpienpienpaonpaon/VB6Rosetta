@@ -45,7 +45,8 @@ final class LlmManifestWriter {
             List<MdiRelationship> mdiRelationships,
             List<ExternalDependency> externalDependencies,
             List<ProjectInput.Dependency> projectDependencies,
-            String crossReferences) {
+            String crossReferences,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, String> migrationArtifacts) {
         Manifest {
             recommendedMigrationOrder = List.copyOf(recommendedMigrationOrder);
             files = List.copyOf(files);
@@ -53,6 +54,7 @@ final class LlmManifestWriter {
             mdiRelationships = List.copyOf(mdiRelationships);
             externalDependencies = List.copyOf(externalDependencies);
             projectDependencies = List.copyOf(projectDependencies);
+            migrationArtifacts = Collections.unmodifiableMap(new TreeMap<>(migrationArtifacts));
         }
     }
 
@@ -105,10 +107,22 @@ final class LlmManifestWriter {
             Map<String, CodeIr> codesByFile,
             boolean hasCrossReferences)
             throws IOException {
+        return writeManifest(output, report, codesByFile, hasCrossReferences, Map.of());
+    }
+
+    static Path writeManifest(
+            Path output,
+            ProjectReport report,
+            Map<String, CodeIr> codesByFile,
+            boolean hasCrossReferences,
+            Map<String, String> migrationArtifacts)
+            throws IOException {
         Path path = output.resolve("manifest.json");
         Files.createDirectories(Objects.requireNonNull(path.toAbsolutePath().getParent()));
         JSON.writerWithDefaultPrettyPrinter()
-                .writeValue(path.toFile(), build(report, codesByFile, hasCrossReferences));
+                .writeValue(
+                        path.toFile(),
+                        build(report, codesByFile, hasCrossReferences, migrationArtifacts));
         return path;
     }
 
@@ -130,7 +144,26 @@ final class LlmManifestWriter {
             boolean hasXamlMigrationMd,
             CrossReferenceAnalyzer.CrossReferences crossRefs)
             throws IOException {
-        Manifest manifest = build(report, codesByFile, crossRefs != null);
+        return writeIndex(
+                output,
+                report,
+                codesByFile,
+                hasTransitionsMd,
+                hasXamlMigrationMd,
+                crossRefs,
+                Map.of());
+    }
+
+    static Path writeIndex(
+            Path output,
+            ProjectReport report,
+            Map<String, CodeIr> codesByFile,
+            boolean hasTransitionsMd,
+            boolean hasXamlMigrationMd,
+            CrossReferenceAnalyzer.CrossReferences crossRefs,
+            Map<String, String> migrationArtifacts)
+            throws IOException {
+        Manifest manifest = build(report, codesByFile, crossRefs != null, migrationArtifacts);
         Path path = output.resolve("LLM_INDEX.md");
         Files.createDirectories(Objects.requireNonNull(path.toAbsolutePath().getParent()));
         Files.writeString(
@@ -145,6 +178,14 @@ final class LlmManifestWriter {
 
     static Manifest build(
             ProjectReport report, Map<String, CodeIr> codesByFile, boolean hasCrossReferences) {
+        return build(report, codesByFile, hasCrossReferences, Map.of());
+    }
+
+    private static Manifest build(
+            ProjectReport report,
+            Map<String, CodeIr> codesByFile,
+            boolean hasCrossReferences,
+            Map<String, String> migrationArtifacts) {
         List<MigrationStep> migrationOrder = buildMigrationOrder(report);
         List<FileEntry> files =
                 report.files().stream().map(LlmManifestWriter::toFileEntry).toList();
@@ -165,7 +206,8 @@ final class LlmManifestWriter {
                 report.mdiRelationships(),
                 dependencies,
                 report.dependencies(),
-                hasCrossReferences ? "cross_references.json" : null);
+                hasCrossReferences ? "cross_references.json" : null,
+                migrationArtifacts);
     }
 
     static String renderMarkdown(
@@ -228,6 +270,16 @@ final class LlmManifestWriter {
 
         out.append("\n## 主要ドキュメント\n\n");
         out.append("- [manifest.json](manifest.json) — 機械可読な軽量マニフェスト\n");
+        if (manifest.migrationArtifacts().containsKey("runtimeContract")) {
+            out.append("- ")
+                    .append(artifactLink(manifest.migrationArtifacts().get("runtimeContract")))
+                    .append(" — 設定・DB・HTTP の静的解析\n");
+        }
+        if (manifest.migrationArtifacts().containsKey("projectSource")) {
+            out.append("- ")
+                    .append(artifactLink(manifest.migrationArtifacts().get("projectSource")))
+                    .append(" — 元の VB6 プロジェクト定義\n");
+        }
         if (hasTransitionsMd) {
             out.append("- [transitions.md](transitions.md) — 画面遷移・MDI 関係図\n");
         }
@@ -251,6 +303,7 @@ final class LlmManifestWriter {
         if (manifest.recommendedMigrationOrder().isEmpty()) {
             out.append("移植対象の解析済みファイルはありません。\n");
         } else {
+            out.append("ファイル種別と画面遷移の件数に基づく目安です。\n\n");
             for (MigrationStep step : manifest.recommendedMigrationOrder()) {
                 out.append(step.order())
                         .append(". ")
@@ -274,13 +327,24 @@ final class LlmManifestWriter {
             boolean hasSource =
                     manifest.files().stream()
                             .anyMatch(file -> file.artifacts().containsKey("source"));
-            if (hasSource) {
-                out.append("| VB_Name | 元ファイル | 種別 | 状態 | IR | XAML | ロジック | ソース |\n");
-                out.append("| --- | --- | --- | --- | --- | --- | --- | --- |\n");
-            } else {
-                out.append("| VB_Name | 元ファイル | 種別 | 状態 | IR | XAML | ロジック |\n");
-                out.append("| --- | --- | --- | --- | --- | --- | --- |\n");
-            }
+            boolean hasUi =
+                    manifest.files().stream()
+                            .anyMatch(file -> file.artifacts().containsKey("uiContract"));
+            boolean hasResources =
+                    manifest.files().stream()
+                            .anyMatch(file -> file.artifacts().containsKey("resourceIndex"));
+            out.append("| VB_Name | 元ファイル | 種別 | 状態 | IR | XAML | ロジック |");
+            out.append(hasSource ? " ソース |" : "");
+            out.append(hasUi ? " UI・操作候補 |" : "");
+            out.append(hasResources ? " 資産 |" : "");
+            out.append("\n| --- | --- | --- | --- | --- | --- | --- |");
+            out.append(
+                    " --- |"
+                            .repeat(
+                                    (hasSource ? 1 : 0)
+                                            + (hasUi ? 1 : 0)
+                                            + (hasResources ? 1 : 0)));
+            out.append('\n');
             for (FileEntry file : manifest.files()) {
                 Map<String, String> artifacts = file.artifacts();
                 out.append("| ")
@@ -299,6 +363,12 @@ final class LlmManifestWriter {
                         .append(artifactLink(artifacts.get("logic")));
                 if (hasSource) {
                     out.append(" | ").append(artifactLink(artifacts.get("source")));
+                }
+                if (hasUi) {
+                    out.append(" | ").append(artifactLink(artifacts.get("uiContract")));
+                }
+                if (hasResources) {
+                    out.append(" | ").append(artifactLink(artifacts.get("resourceIndex")));
                 }
                 out.append(" |\n");
             }
@@ -583,10 +653,10 @@ final class LlmManifestWriter {
         String key =
                 (dependency.library() == null ? "" : dependency.library()).toLowerCase(Locale.ROOT);
         if (key.contains("msado") || key.contains("adodb")) {
-            return "Microsoft.Data.SqlClient / EF Core";
+            return "接続先に対応する ADO.NET プロバイダーを確認";
         }
         if (key.contains("msxml")) {
-            return "HttpClient + System.Xml.Linq";
+            return "HTTP は HttpClient、応答形式に応じたパーサーを使用";
         }
         if (key.contains("scrrun")) {
             return "System.IO";

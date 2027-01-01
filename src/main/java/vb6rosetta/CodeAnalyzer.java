@@ -110,7 +110,8 @@ final class CodeAnalyzer {
                 List.copyOf(facts.procedures),
                 List.copyOf(facts.transitions),
                 List.copyOf(facts.findings),
-                count);
+                count,
+                List.copyOf(facts.expressionReferences));
     }
 
     private static String moduleName(String sourceFile, List<String> codeLines) {

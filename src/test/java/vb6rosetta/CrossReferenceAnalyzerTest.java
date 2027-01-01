@@ -36,14 +36,18 @@ class CrossReferenceAnalyzerTest {
                 Attribute VB_Name = "frmSales"
                 Private m_total As Currency
                 Private Sub cbPayment_Click()
-                    Dim pay As New frmPayment
-                    pay.TransactionAmount = m_total
-                    pay.UpdateTotals
-                    pay.Show vbModal
-                    If pay.PaymentDone Then
-                        Dim result As String
-                        result = pay.GetReceipt()
-                    End If
+                    While m_total > 0
+                        Dim pay As New frmPayment
+                        Dim other As New frmPayment
+                        pay.TransactionAmount = m_total
+                        pay.UpdateTotals
+                        pay.Show vbModal
+                        If pay.PaymentDone Then
+                            Dim result As String
+                            result = pay.GetReceipt()
+                            MsgBox other.Note
+                        End If
+                    Wend
                 End Sub
                 Private Sub cbWith_Click()
                     Dim pay As frmPayment
@@ -83,12 +87,18 @@ class CrossReferenceAnalyzerTest {
                 Property Get PaymentDone() As Boolean
                     PaymentDone = m_done
                 End Property
+                Property Get SavedAmount() As Boolean
+                    SaveAmount = m_amount
+                End Property
                 Sub UpdateTotals()
                 End Sub
                 Function GetReceipt() As String
                     GetReceipt = Note
                 End Function
                 Private Sub Form_Load()
+                End Sub
+                Private Sub Form_Click()
+                    Me.Hide
                 End Sub
                 """
                         .lines()
@@ -157,6 +167,9 @@ class CrossReferenceAnalyzerTest {
             assertEquals("frmPayment", payContract.toName());
             assertEquals("Show", payContract.action());
             assertEquals("vbModal", payContract.modality());
+            assertEquals("pay", payContract.receiver());
+            assertEquals("While m_total > 0", payContract.flowContext().getFirst().statement());
+            assertEquals("Hide", payContract.exitEvidence().getFirst().action());
             assertEquals(
                     List.of("TransactionAmount", "UpdateTotals"),
                     payContract.inputs().stream().map(MemberAccess::member).toList(),
@@ -169,6 +182,10 @@ class CrossReferenceAnalyzerTest {
                     mode);
             assertEquals("Boolean", payContract.outputs().getFirst().memberType(), mode);
             assertEquals("Function() As String", payContract.outputs().get(1).memberType(), mode);
+            assertEquals("SaveAmount", refs.getterReviews().getFirst().assignedName());
+            assertEquals("Currency", refs.getterReviews().getFirst().storageType());
+            assertEquals("Boolean", refs.getterReviews().getFirst().declaredReturnType());
+            assertFalse(refs.getterReviews().getFirst().assignsGetterName());
 
             ScreenDataContract withContract =
                     refs.screenDataContracts().stream()
@@ -214,6 +231,106 @@ class CrossReferenceAnalyzerTest {
     }
 
     @Test
+    void resolvesBareFunctionExpressionsAndKeepsAmbiguousCallsOutOfCallerLists() {
+        for (String mode : List.of("strict", "regex")) {
+            UnitSource main =
+                    analyzeModule(
+                            "Main",
+                            mode,
+                            """
+                    Public Function OpenConnection() As Object
+                    End Function
+                    Public Function IsReady() As Boolean
+                    End Function
+                    Public Sub Duplicate()
+                    End Sub
+                    """);
+            UnitSource other =
+                    analyzeModule(
+                            "Other",
+                            mode,
+                            """
+                    Public Sub Duplicate()
+                    End Sub
+                    """);
+            UnitSource consumer =
+                    analyzeModule(
+                            "Consumer",
+                            mode,
+                            """
+                    Public Sub Run()
+                        Dim conn As Object
+                        Set conn = OpenConnection
+                        If IsReady Then
+                            MsgBox IsReady
+                        End If
+                        Duplicate
+                        Main.Duplicate
+                        Missing
+                    End Sub
+                    Public Sub Shadowed()
+                        Dim IsReady As Boolean
+                        If IsReady Then
+                            MsgBox "shadowed"
+                        End If
+                    End Sub
+                    """);
+            ProjectReport report =
+                    new ProjectReport(
+                            "Calls.vbp",
+                            "Calls",
+                            null,
+                            mode,
+                            "UTF-8",
+                            new Summary(0, 3, 0, 0, 3, 3, 1.0, 0, 0, 3, 0),
+                            List.of(),
+                            List.of(),
+                            List.of());
+            CrossReferences refs =
+                    CrossReferenceAnalyzer.analyze(report, List.of(main, other, consumer));
+            assertEquals(List.of(3), callerLines(refs, "Main", "OpenConnection"), mode);
+            assertEquals(List.of(4, 5), callerLines(refs, "Main", "IsReady"), mode);
+            assertEquals(List.of(8), callerLines(refs, "Main", "Duplicate"), mode);
+            assertEquals(List.of(), callerLines(refs, "Other", "Duplicate"), mode);
+            assertTrue(
+                    refs.procedureCallResolutions().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.caller().line() == 7
+                                                    && item.status().equals("candidate")
+                                                    && item.candidates().size() == 2),
+                    mode);
+            assertTrue(
+                    refs.procedureCallResolutions().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.target().equals("Missing")
+                                                    && item.status().equals("unresolved")),
+                    mode);
+        }
+    }
+
+    private static UnitSource analyzeModule(String name, String mode, String text) {
+        String file = name + ".bas";
+        List<String> lines = text.lines().toList();
+        CodeIr code = CodeAnalyzer.analyze(file, lines, 1, mode, Set.of(), Map.of());
+        assertEquals(List.of(), code.diagnostics(), name);
+        return new UnitSource(file, name, "MODULE", lines, 1, code);
+    }
+
+    private static List<Integer> callerLines(
+            CrossReferences refs, String module, String procedure) {
+        return refs.moduleProcedureCallers().stream()
+                .filter(ref -> module.equals(ref.moduleName()) && procedure.equals(ref.procedure()))
+                .findFirst()
+                .orElseThrow()
+                .callers()
+                .stream()
+                .map(Site::line)
+                .toList();
+    }
+
+    @Test
     void tracksGlobalSymbolReadWriteSitesAndIgnoresCommentsStringsAndObjMembers() {
         List<String> modLines =
                 """
@@ -241,7 +358,7 @@ class CrossReferenceAnalyzerTest {
                     Dim id As Long
                     id = CurrentTicketID
                     Set CurrentPOS = Nothing
-                    MsgBox CurrentPOS.POSID
+                    MsgBox CurrentPOS.posId
                 End Sub
                 """
                         .lines()
@@ -285,6 +402,14 @@ class CrossReferenceAnalyzerTest {
         assertEquals(List.of(new Site("frmMain.frm", "frmMain", "Form_Load", 4)), ticket.readers());
 
         GlobalSymbolRef pos = refs.globalSymbols().getFirst();
+        assertEquals(1, pos.members().size());
+        assertEquals("POSID", pos.members().getFirst().member());
+        assertEquals(
+                List.of(new Site("Globals.bas", "Globals", "ResetState", 7)),
+                pos.members().getFirst().writers());
+        assertEquals(
+                List.of(new Site("frmMain.frm", "frmMain", "Form_Load", 6)),
+                pos.members().getFirst().readers());
         assertEquals(
                 List.of(
                         new Site("Globals.bas", "Globals", "ResetState", 7),
@@ -452,5 +577,167 @@ class CrossReferenceAnalyzerTest {
         String transitionsMd = ScreenRelationDiagram.renderMarkdown(report, populated);
         assertTrue(transitionsMd.contains("## 画面間データ受け渡し"), transitionsMd);
         assertTrue(transitionsMd.contains("Val\\|1"), transitionsMd);
+    }
+
+    @Test
+    void rendersGetterReviewsModalEmptyContractMultipleShowsAndUntypedMembers() {
+        List<String> callerLines =
+                """
+                Attribute VB_Name = "frmCaller"
+                Private Sub cbFlow_Click()
+                    Dim dialog As New frmMissing
+                    dialog.Show vbModal
+                    Dim f As New frmTarget
+                    If True Then
+                        f.Amount = 10
+                        f.Show vbModal
+                        Dim got
+                        got = f.Flag
+                        f.Amount = 20
+                        f.Show
+                        got = f.Label
+                    End If
+                End Sub
+                Private Sub cbBare_Click(items() As String)
+                    Dim v
+                    v = OptFn
+                    v = NoArgSub
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        List<String> targetLines =
+                """
+                Attribute VB_Name = "frmTarget"
+                Private mAmount As Currency
+                Public Property Get Amount() As Boolean
+                    OtherName = mAmount
+                End Property
+                Public Property Let Untagged(ByVal x)
+                End Property
+                Public Property Set RefProp(ByVal obj)
+                End Property
+                Public Property Get Flag()
+                End Property
+                Public Property Get Label() As String
+                    Label = "ok"
+                End Property
+                """
+                        .lines()
+                        .toList();
+        List<String> helperLines =
+                """
+                Attribute VB_Name = "ModHelper"
+                Public Function OptFn(Optional ByVal x As Integer = 1) As String
+                    OptFn = "x"
+                End Function
+                Public Sub NoArgSub()
+                End Sub
+                Public Sub WithArray(ParamArray args() As Variant)
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        Map<String, String> aliases =
+                Map.of(
+                        "frmCaller", "frmCaller",
+                        "frmTarget", "frmTarget",
+                        "frmMissing", "frmMissing");
+        CodeIr callerCode =
+                CodeAnalyzer.analyze("frmCaller.frm", callerLines, 1, "regex", Set.of(), aliases);
+        CodeIr targetCode =
+                CodeAnalyzer.analyze("frmTarget.frm", targetLines, 1, "regex", Set.of(), aliases);
+        CodeIr helperCode =
+                CodeAnalyzer.analyze("ModHelper.bas", helperLines, 1, "regex", Set.of(), aliases);
+        ProjectReport report =
+                new ProjectReport(
+                        "Review.vbp",
+                        "Review",
+                        null,
+                        "regex",
+                        "UTF-8",
+                        new Summary(2, 3, 0, 0, 0, 0, 0.0, 3, 3, 0, 0),
+                        List.of(),
+                        List.of(),
+                        List.of(
+                                new Transition(
+                                        "frmCaller.frm",
+                                        "frmCaller",
+                                        null,
+                                        false,
+                                        new CodeIr.Transition(
+                                                "cbFlow_Click",
+                                                "Show",
+                                                "frmMissing",
+                                                "vbModal",
+                                                4,
+                                                "regex",
+                                                "dialog")),
+                                new Transition(
+                                        "frmCaller.frm",
+                                        "frmCaller",
+                                        "frmTarget.frm",
+                                        true,
+                                        new CodeIr.Transition(
+                                                "cbFlow_Click",
+                                                "Show",
+                                                "frmTarget",
+                                                "vbModal",
+                                                8,
+                                                "regex",
+                                                "f")),
+                                new Transition(
+                                        "frmCaller.frm",
+                                        "frmCaller",
+                                        "frmTarget.frm",
+                                        true,
+                                        new CodeIr.Transition(
+                                                "cbFlow_Click",
+                                                "Show",
+                                                "frmTarget",
+                                                "",
+                                                12,
+                                                "regex",
+                                                "f"))));
+        CrossReferences refs =
+                CrossReferenceAnalyzer.analyze(
+                        report,
+                        List.of(
+                                new UnitSource(
+                                        "frmCaller.frm",
+                                        "frmCaller",
+                                        "FORM",
+                                        callerLines,
+                                        1,
+                                        callerCode),
+                                new UnitSource(
+                                        "frmTarget.frm",
+                                        "frmTarget",
+                                        "FORM",
+                                        targetLines,
+                                        1,
+                                        targetCode),
+                                new UnitSource(
+                                        "ModHelper.bas",
+                                        "ModHelper",
+                                        "MODULE",
+                                        helperLines,
+                                        1,
+                                        helperCode)));
+
+        assertEquals(3, refs.screenDataContracts().size());
+        assertEquals(1, refs.getterReviews().size());
+        String md = CrossReferenceAnalyzer.renderMarkdown(refs, "Review");
+        assertTrue(md.contains("## プロパティの戻り値確認"), md);
+        assertTrue(md.contains("代入先がプロパティ名と異なる"), md);
+        assertTrue(md.contains("格納元の型が戻り値の宣言型と異なる"), md);
+        assertTrue(md.contains("got: Variant"), md);
+        assertTrue(md.contains("Optional ByVal x As Integer"), md);
+        assertTrue(md.contains("ParamArray args() As Variant"), md);
+
+        String emptyMd =
+                CrossReferenceAnalyzer.renderMarkdown(
+                        new CrossReferences(List.of(), List.of(), List.of()), "Empty");
+        assertTrue(emptyMd.contains("該当項目なし。"), emptyMd);
     }
 }

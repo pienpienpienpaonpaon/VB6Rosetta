@@ -10,7 +10,9 @@ import io.proleap.vb6.VisualBasic6Parser.CertainIdentifierContext;
 import io.proleap.vb6.VisualBasic6Parser.ICS_S_MembersCallContext;
 import io.proleap.vb6.VisualBasic6Parser.ICS_S_ProcedureOrArrayCallContext;
 import io.proleap.vb6.VisualBasic6Parser.VisibilityContext;
+import io.proleap.vb6.VisualBasic6Parser.VsAddressOfContext;
 import io.proleap.vb6.VisualBasic6Parser.VsICSContext;
+import io.proleap.vb6.VisualBasic6Parser.VsNewContext;
 import io.proleap.vb6.VisualBasic6Parser.WithStmtContext;
 import java.util.HashSet;
 import java.util.List;
@@ -180,11 +182,17 @@ final class AstCodeExtractor {
     }
 
     private void value(ParserRuleContext node, int line) {
-        if (node instanceof VsICSContext value) {
+        if (node instanceof VsICSContext value
+                && !(node.getParent() instanceof VsAddressOfContext)
+                && !(node.getParent() instanceof VsNewContext)) {
             var expression = value.implicitCallStmt_InStmt();
             var direct = expression.iCS_S_ProcedureOrArrayCall();
             if (direct != null && direct.ambiguousIdentifier() != null) {
                 facts.expressionCall(identifier(direct.ambiguousIdentifier()), line);
+            }
+            var bare = expression.iCS_S_VariableOrProcedureCall();
+            if (bare != null && bare.dictionaryCallStmt() == null) {
+                facts.expressionReference(identifier(bare.ambiguousIdentifier()), line);
             }
             ICS_S_MembersCallContext members = expression.iCS_S_MembersCall();
             if (members != null) {
@@ -195,6 +203,15 @@ final class AstCodeExtractor {
                     int start = members.getStart().getTokenIndex();
                     int end = call.ambiguousIdentifier().getStop().getTokenIndex();
                     facts.expressionCall(text(start, end), line);
+                } else if (last.iCS_S_VariableOrProcedureCall() != null
+                        && members.dictionaryCallStmt() == null) {
+                    int start = members.getStart().getTokenIndex();
+                    int end =
+                            last.iCS_S_VariableOrProcedureCall()
+                                    .ambiguousIdentifier()
+                                    .getStop()
+                                    .getTokenIndex();
+                    facts.expressionReference(text(start, end), line);
                 }
             }
         }

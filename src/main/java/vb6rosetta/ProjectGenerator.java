@@ -77,7 +77,8 @@ final class ProjectGenerator {
                                                 inputName,
                                                 0)));
         var results = new ArrayList<FileResult>();
-        List<Unit> units = load(input, project.references(), results);
+        Path inputRoot = Objects.requireNonNull(input.getParent()).toRealPath();
+        List<Unit> units = load(input, inputRoot, project.references(), results);
         Map<String, String> aliases = aliases(units);
         var migrations = new ArrayList<XamlRenderer.MigrationNote>();
         var transitions = new ArrayList<ProjectReport.Transition>();
@@ -119,14 +120,6 @@ final class ProjectGenerator {
                             unit.code(),
                             unit.firstLine(),
                             code));
-            results.add(
-                    writeUnit(
-                            project.name(),
-                            unit,
-                            code,
-                            stems.get(unit),
-                            migrations,
-                            immutableUserControls));
             for (CodeIr.Transition transition : code.transitions()) {
                 String target = formPaths.get(ProjectInput.key(transition.target()));
                 transitions.add(
@@ -137,6 +130,25 @@ final class ProjectGenerator {
                                 target != null,
                                 transition));
             }
+        }
+        Map<String, CrossReferenceAnalyzer.UnitSource> sourcesByFile =
+                unitSources.stream()
+                        .collect(
+                                Collectors.toMap(
+                                        CrossReferenceAnalyzer.UnitSource::sourceFile,
+                                        source -> source));
+        for (Unit unit : units) {
+            var source = sourcesByFile.get(unit.reference().file());
+            results.add(
+                    writeUnit(
+                            project.name(),
+                            unit,
+                            source,
+                            stems.get(unit),
+                            migrations,
+                            immutableUserControls,
+                            unitSources,
+                            inputRoot));
         }
         var summary = summarize(results, fallbackCount);
         var report =
@@ -164,9 +176,24 @@ final class ProjectGenerator {
         boolean hasXaml = options.targets().contains(Target.XAML);
         boolean hasLogic = options.targets().contains(Target.LOGIC);
         boolean hasTransitionsMd = options.project() && (hasHtml || hasLogic);
+        Map<String, String> migrationArtifacts = new LinkedHashMap<>();
+        String runtime = "migration/runtime_contract.json";
+        writeJson(runtime, RuntimeMigrationFacts.analyze(unitSources), IR_JSON);
+        migrationArtifacts.put("runtimeContract", runtime);
+        if (options.project() && options.exportSource()) {
+            String projectSource = "source/project/" + inputName;
+            Path destination = MigrationResources.destination(options.output(), projectSource);
+            Files.copy(input, destination, StandardCopyOption.REPLACE_EXISTING);
+            migrationArtifacts.put("projectSource", projectSource);
+            out.println(destination);
+        }
         out.println(
                 LlmManifestWriter.writeManifest(
-                        options.output(), report, codesByFile, crossRefs != null));
+                        options.output(),
+                        report,
+                        codesByFile,
+                        crossRefs != null,
+                        migrationArtifacts));
         if (options.project()) {
             out.println(
                     LlmManifestWriter.writeIndex(
@@ -175,7 +202,8 @@ final class ProjectGenerator {
                             codesByFile,
                             hasTransitionsMd,
                             hasXaml,
-                            crossRefs));
+                            crossRefs,
+                            migrationArtifacts));
         }
         ScreenRelationDiagram.DiagramBundle diagram =
                 options.project() ? ScreenRelationDiagram.build(report) : null;
@@ -222,10 +250,10 @@ final class ProjectGenerator {
         return summary.failedFiles() == 0 ? 0 : 1;
     }
 
-    private List<Unit> load(Path input, List<Reference> references, List<FileResult> results)
+    private List<Unit> load(
+            Path input, Path root, List<Reference> references, List<FileResult> results)
             throws IOException {
         var units = new ArrayList<Unit>();
-        Path root = Objects.requireNonNull(input.getParent()).toRealPath();
         Set<Path> seen = new HashSet<>();
         for (Reference reference : references) {
             if (!reference.supported()) {
@@ -234,7 +262,9 @@ final class ProjectGenerator {
             }
             try {
                 Path source =
-                        options.project() ? ProjectInput.resolve(root, reference.file()) : input;
+                        options.project()
+                                ? ProjectInput.resolve(root, reference.file())
+                                : input.toRealPath();
                 if (!seen.add(source)) {
                     results.add(loadDiagnostic(reference, "skipped", "重複するプロジェクト参照です。"));
                     continue;
@@ -246,6 +276,7 @@ final class ProjectGenerator {
                     units.add(
                             new Unit(
                                     reference,
+                                    source,
                                     parsed.screen().form().name(),
                                     parsed.screen(),
                                     lines,
@@ -256,7 +287,7 @@ final class ProjectGenerator {
                             reference.name().isBlank()
                                     ? ProjectInput.stem(ProjectInput.filename(source))
                                     : reference.name();
-                    units.add(new Unit(reference, name, null, lines, lines, 1));
+                    units.add(new Unit(reference, source, name, null, lines, lines, 1));
                 }
             } catch (IOException | IllegalArgumentException error) {
                 if (!options.project()) {
@@ -289,11 +320,14 @@ final class ProjectGenerator {
     private FileResult writeUnit(
             String projectName,
             Unit unit,
-            CodeIr code,
+            CrossReferenceAnalyzer.UnitSource source,
             String stem,
             List<XamlRenderer.MigrationNote> migrations,
-            Map<String, String> projectUserControls)
+            Map<String, String> projectUserControls,
+            List<CrossReferenceAnalyzer.UnitSource> unitSources,
+            Path inputRoot)
             throws IOException {
+        CodeIr code = source.code();
         boolean fallback = "regex-fallback".equals(code.codeParseEngine());
         boolean failed =
                 !fallback
@@ -311,12 +345,12 @@ final class ProjectGenerator {
         Map<String, String> artifacts = new LinkedHashMap<>();
         if (options.exportSource()) {
             String originalName = ProjectInput.filename(Path.of(unit.reference().file()));
-            String source = "source/" + stem + extension(originalName);
-            Path sourcePath = outputPath(source);
+            String sourceArtifact = "source/" + stem + extension(originalName);
+            Path sourcePath = outputPath(sourceArtifact);
             String content =
                     unit.rawLines().isEmpty() ? "" : String.join("\n", unit.rawLines()) + "\n";
             Files.writeString(sourcePath, content, StandardCharsets.UTF_8);
-            artifacts.put("source", source);
+            artifacts.put("source", sourceArtifact);
             out.println(sourcePath);
         }
         List<ScreenIr.Warning> warnings = List.of();
@@ -340,6 +374,7 @@ final class ProjectGenerator {
             Path irPath = writeJson(ir, enriched, IR_JSON);
             artifacts.put("ir", ir);
             ScreenIr parsed = IR_JSON.readValue(irPath.toFile(), ScreenIr.class);
+            Map<Integer, XamlRenderer.ControlMapping> xamlMappings = new LinkedHashMap<>();
             if (hasHtml) {
                 String html = "html/" + stem + ".html";
                 Path path = outputPath(html);
@@ -356,7 +391,8 @@ final class ProjectGenerator {
                 String xamlFile = stem + ".xaml";
                 String xaml = "xaml/" + xamlFile;
                 Path path = outputPath(xaml);
-                migrations.addAll(XamlRenderer.render(parsed, path, projectUserControls));
+                migrations.addAll(
+                        XamlRenderer.render(parsed, path, projectUserControls, xamlMappings));
                 artifacts.put("xaml", xaml);
                 out.println(path);
                 if (hasHtml) {
@@ -373,6 +409,26 @@ final class ProjectGenerator {
                     artifacts.put("xamlHtml", xamlHtml);
                     out.println(viewerPath);
                 }
+            }
+            String uiContract = "migration/" + stem + ".ui.json";
+            writeJson(
+                    uiContract,
+                    UiMigrationFacts.extract(
+                            parsed, source, unitSources, xamlMappings, unit.rawLines()),
+                    IR_JSON);
+            artifacts.put("uiContract", uiContract);
+            var resources =
+                    MigrationResources.collect(
+                            parsed,
+                            inputRoot,
+                            unit.path(),
+                            options.output(),
+                            stem,
+                            options.exportAssets());
+            if (!resources.isEmpty()) {
+                String resourceIndex = "migration/" + stem + ".resources.json";
+                writeJson(resourceIndex, resources, IR_JSON);
+                artifacts.put("resourceIndex", resourceIndex);
             }
             code = parsed.code();
         } else {
@@ -753,6 +809,7 @@ final class ProjectGenerator {
 
     private record Unit(
             Reference reference,
+            Path path,
             String name,
             ScreenIr screen,
             List<String> rawLines,

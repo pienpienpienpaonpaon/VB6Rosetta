@@ -4,10 +4,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -77,12 +79,17 @@ final class XamlRenderer {
 
     record MigrationNote(String screen, String control, String detail) {}
 
+    record ControlMapping(
+            String name, String element, String status, Map<String, String> attributes) {}
+
     private final StringBuilder xaml = new StringBuilder();
     private final List<MigrationNote> notes = new ArrayList<>();
     private final Set<String> allocatedNames = new HashSet<>();
     private final Map<Control, String> controlNames = new IdentityHashMap<>();
     private final Map<String, String> projectUserControls;
+    private final Map<Integer, ControlMapping> mappings = new LinkedHashMap<>();
     private final String screenName;
+    private Map<String, String> mappedAttributes;
     private int depth;
 
     private XamlRenderer(String screenName, Map<String, String> projectUserControls) {
@@ -100,9 +107,29 @@ final class XamlRenderer {
     static List<MigrationNote> render(
             ScreenIr screen, Path output, Map<String, String> projectUserControls)
             throws IOException {
+        return render(screen, output, projectUserControls, null);
+    }
+
+    static List<MigrationNote> render(
+            ScreenIr screen,
+            Path output,
+            Map<String, String> projectUserControls,
+            Map<Integer, ControlMapping> mappings)
+            throws IOException {
         var renderer = new XamlRenderer(screen.form().name(), projectUserControls);
         renderer.writeRoot(screen);
         Files.writeString(output, renderer.xaml);
+        if (mappings != null) {
+            renderer.mappings.forEach(
+                    (line, mapping) ->
+                            mappings.put(
+                                    line,
+                                    new ControlMapping(
+                                            mapping.name(),
+                                            mapping.element(),
+                                            mapping.status(),
+                                            Collections.unmodifiableMap(mapping.attributes()))));
+        }
         return List.copyOf(renderer.notes);
     }
 
@@ -133,7 +160,9 @@ final class XamlRenderer {
         start(rootElement);
         attribute("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation");
         attribute("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml");
-        attribute("x:Name", allocateName(form.name(), null));
+        String rootName = allocateName(form.name(), null);
+        mapElement(0, rootName, rootElement, "layout");
+        attribute("x:Name", rootName);
         if (!userControl) {
             literal("Title", form.caption());
             attribute("SizeToContent", "WidthAndHeight");
@@ -160,6 +189,7 @@ final class XamlRenderer {
         }
 
         start("Canvas");
+        mapElement(-1, null, "Canvas", "layout");
         attribute("ClipToBounds", "True");
         attribute("Width", dips(clientSize(form.clientWidthTwips(), screen.controls(), true)));
         attribute("Height", dips(clientSize(form.clientHeightTwips(), screen.controls(), false)));
@@ -179,6 +209,7 @@ final class XamlRenderer {
         String name = allocateName(menu.name(), menu.index());
         commentName(menu.name(), menu.index(), name);
         start(element);
+        mapElement(menu.line(), name, element, "layout");
         attribute("x:Name", name);
         indexTag(menu.index());
         state(menu.enabled(), menu.visible());
@@ -225,7 +256,7 @@ final class XamlRenderer {
         String name = controlNames.get(control);
         String caption = control.props().getOrDefault("caption", control.name());
         commentName(control.name(), control.index(), name);
-        if (GRID_TYPES.contains(className)) {
+        if (isGridType(className)) {
             writeGrid(control);
             return;
         }
@@ -337,6 +368,10 @@ final class XamlRenderer {
         startControl("DataGrid", control);
         attribute("AutoGenerateColumns", "False");
         empty();
+    }
+
+    static boolean isGridType(String className) {
+        return GRID_TYPES.contains(className);
     }
 
     private void writeFrame(Control control) {
@@ -527,6 +562,16 @@ final class XamlRenderer {
 
     private void startControl(String element, Control control) {
         start(element);
+        String status =
+                switch (element) {
+                    case "Border" ->
+                            "vb.picturebox".equalsIgnoreCase(control.type())
+                                    ? "container"
+                                    : "placeholder";
+                    case "DataGrid", "DatePicker", "ToolBar", "StatusBar" -> "partial";
+                    default -> "layout";
+                };
+        mapElement(control.line(), controlNames.get(control), element, status);
         attribute("x:Name", controlNames.get(control));
         indexTag(control.index());
         attribute("ClipToBounds", "True");
@@ -719,10 +764,19 @@ final class XamlRenderer {
     }
 
     private void start(String element) {
+        mappedAttributes = null;
         xaml.append("  ".repeat(depth)).append('<').append(element);
     }
 
+    private void mapElement(int line, String name, String element, String status) {
+        mappedAttributes = new LinkedHashMap<>();
+        mappings.put(line, new ControlMapping(name, element, status, mappedAttributes));
+    }
+
     private void attribute(String name, String value) {
+        if (mappedAttributes != null && !name.startsWith("xmlns")) {
+            mappedAttributes.put(name, value);
+        }
         xaml.append(' ').append(name).append("=\"").append(xml(value)).append('"');
     }
 
@@ -731,11 +785,13 @@ final class XamlRenderer {
     }
 
     private void open() {
+        mappedAttributes = null;
         xaml.append(">\n");
         depth++;
     }
 
     private void empty() {
+        mappedAttributes = null;
         xaml.append(" />\n");
     }
 
