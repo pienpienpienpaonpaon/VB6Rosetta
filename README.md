@@ -61,7 +61,7 @@ docker run --rm --network none `
 | `--targets` | `html-xp,wpf-xaml,logic-md` の中からカンマ区切りで指定。単体フォームの既定は `html-xp`、プロジェクトの既定は 3 種類。 |
 | `--include-source` | ロジック Markdown に元コードを掲載。既定は元行番号を記載。 |
 
-画面定義を読めたフォームはすべて IR を生成します。プロジェクトで `html-xp` を指定すると `index.html` から画面や遷移を確認できます。一部の参照先が読めない場合も解析できたファイルの生成を続け、失敗を `report.json` に記録して終了コード 1 を返します。プロジェクトのディレクトリ外を指す参照はエラーとして記録します。
+画面定義を読めたフォームはすべて IR を生成します。プロジェクトで `html-xp` を指定すると `index.html` から画面や遷移、Mermaid による画面遷移・関係図（起動起点・MDI 親子グルーピング・モジュール起点・フィルタ切替・ズーム・Mermaid コピー・SVG 保存・ノードクリック遷移）を確認でき、各 HTML ページ上部固定のパンくずリストと関連リンクから `index.html` や画面遷移図へ 1 クリックで戻れます。`html-xp` または `logic-md` を指定すると、Mermaid 図と遷移一覧テーブルを含む `transitions.md` も出力ルートへ生成します。一部の参照先が読めない場合も解析できたファイルの生成を続け、失敗を `report.json` に記録して終了コード 1 を返します。プロジェクトのディレクトリ外を指す参照はエラーとして記録します。
 
 ## VB6 サンプルの回帰テスト
 
@@ -86,7 +86,7 @@ JUnit は代表フォームとプロジェクトを変換し、キャプショ�
 
 ## 解析範囲
 
-画面定義から標準コントロール、MDI メニュー、`SSTab`、グリッド、データバインドを抽出します。コード解析はイベント、プロシージャ、画面遷移、動的 UI、外部 I/O と移植上の注意を元行番号とともに記録します。未対応 OCX と `.frx` の代替表示は HTML と XAML に明記し、XAML の移植課題は `xaml/xaml_migration_report.md` で確認できます。[構想設計書](./vb6画面-設計書再生成ツール-構想設計書.md)
+画面定義から標準コントロール、MDI メニュー、`SSTab`、グリッド、データバインドを抽出します。コード解析はイベント、プロシージャ、画面遷移、動的 UI、外部 I/O と移植上の注意を元行番号とともに記録します。未対応 OCX と `.frx` の代替表示は HTML と XAML に明記し、XAML の移植課題は `xaml/xaml_migration_report.md` で確認できます。`html-xp` ターゲットを併用すると、オフライン閲覧用の `logic/*_logic.html`、`xaml/*.xaml.html`、`xaml/xaml_migration_report.html` も生成し、目次・シンタックスハイライト・Mermaid 図・TODO ジャンプ・原文切替を利用できます（生の `.md` と `.xaml` も従来どおり出力します）。[構想設計書](./vb6画面-設計書再生成ツール-構想設計書.md)
 
 ## 使用する依存資産
 
@@ -99,3 +99,7 @@ JUnit は代表フォームとプロジェクトを変換し、キャプショ�
 - 静的解析に Maven Checkstyle Plugin 3.6.0 と SpotBugs Maven Plugin 4.9.3.0（いずれも Apache License 2.0）を使用します。解析エンジンは Checkstyle 10.26.1（LGPL 2.1 以降）と SpotBugs 4.9.3（LGPL 2.1）です。[Maven Checkstyle Plugin](https://maven.apache.org/plugins/maven-checkstyle-plugin/)・[Checkstyle](https://checkstyle.org/licenses.html)・[SpotBugs Maven Plugin](https://spotbugs.github.io/spotbugs-maven-plugin/licenses.html)・[SpotBugs](https://github.com/spotbugs/spotbugs/blob/master/LICENSE)
 - ビルド環境の検証に Maven Enforcer Plugin 3.6.2（Apache License 2.0）、カバレッジの計測に JaCoCo 0.8.14（EPL 2.0）を使用します。[Maven Enforcer Plugin](https://maven.apache.org/enforcer/maven-enforcer-plugin/)・[JaCoCo](https://www.jacoco.org/jacoco/trunk/doc/license.html)
 - 画面プレビューに XP.css 0.2.6（MIT）を同梱します。フォント定義とソースマップ参照を取り除き、表示にはシステムフォントを使います。[XP.css](https://github.com/botoxparty/XP.css)・[同梱ライセンス](./src/main/resources/assets/xp-css-LICENSE.txt)
+- ロジック Markdown と XAML のオフライン閲覧用に以下を同梱します。`file://` で動作するよう UMD / クラシックビルドを使用し、ソースマップ参照は取り除いています。
+  - markdown-it 15.3.0（MIT）: [markdown-it](https://github.com/markdown-it/markdown-it)・[同梱ライセンス](./src/main/resources/assets/markdown-it-LICENSE.txt)
+  - highlight.js（`@highlightjs/cdn-assets`）11.13.0（BSD-3-Clause、`highlight.min.js` / `languages/vbnet.min.js` / `styles/github.min.css`）: [highlight.js](https://github.com/highlightjs/highlight.js)・[同梱ライセンス](./src/main/resources/assets/highlight-js-LICENSE.txt)
+  - Mermaid 11.17.2（MIT、`mermaid.min.js`）: [Mermaid](https://github.com/mermaid-js/mermaid)・[同梱ライセンス](./src/main/resources/assets/mermaid-LICENSE.txt)

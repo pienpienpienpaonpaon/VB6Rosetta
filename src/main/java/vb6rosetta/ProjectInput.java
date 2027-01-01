@@ -31,11 +31,12 @@ final class ProjectInput {
         }
     }
 
-    record Project(String name, List<Reference> references) {}
+    record Project(String name, String startup, List<Reference> references) {}
 
     static Project readProject(Path input, Charset encoding) throws IOException {
         List<String> lines = read(input, encoding);
         String name = stem(filename(input));
+        String startup = null;
         List<Reference> references = new ArrayList<>();
         for (int offset = 0; offset < lines.size(); offset++) {
             String line = lines.get(offset);
@@ -47,6 +48,11 @@ final class ProjectInput {
             String value = unquote(line.substring(equals + 1).strip());
             if ("name".equals(property) && !value.isBlank()) {
                 name = value;
+            }
+            if ("startup".equals(property)
+                    && !value.isBlank()
+                    && !"(none)".equalsIgnoreCase(value)) {
+                startup = value;
             }
             Kind kind =
                     switch (property) {
@@ -68,7 +74,7 @@ final class ProjectInput {
                 references.add(new Reference(kind, alias, file, offset + 1));
             }
         }
-        return new Project(name, List.copyOf(references));
+        return new Project(name, startup, List.copyOf(references));
     }
 
     static List<String> read(Path input, Charset encoding) throws IOException {

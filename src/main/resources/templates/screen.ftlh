@@ -1,6 +1,30 @@
 <#import "layout.ftlh" as layout>
 <#import "screen-preview.ftlh" as preview>
 <@layout.page title=caption + " — 画面設計書" assetsPath="../assets/" tabs=true>
+<#if breadcrumbs?has_content || navLinks?has_content>
+<div class="breadcrumb-bar">
+<div class="breadcrumb-inner">
+<#if breadcrumbs?has_content>
+<nav class="breadcrumb" aria-label="パンくずリスト">
+<ol>
+<#list breadcrumbs as crumb>
+<li><#if crumb.href??><a href="${crumb.href}">${crumb.label}</a><#else><span aria-current="page">${crumb.label}</span></#if></li>
+</#list>
+</ol>
+</nav>
+<#else>
+<span></span>
+</#if>
+<#if navLinks?has_content>
+<nav class="doc-nav" aria-label="関連ページ">
+<#list navLinks as link>
+<a href="${link.href}">${link.label}</a>
+</#list>
+</nav>
+</#if>
+</div>
+</div>
+</#if>
 <main>
 <h1>${caption}</h1>
 <p class="source">${sourceFile}</p>

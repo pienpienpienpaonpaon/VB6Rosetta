@@ -1,4 +1,4 @@
-<#macro page title assetsPath tabs=false>
+<#macro page title assetsPath tabs=false mermaid=false diagram=false>
 <!doctype html>
 <html lang="ja">
 <head>
@@ -9,6 +9,12 @@
 <link rel="stylesheet" href="${assetsPath}screen.css">
 <#if tabs>
 <script src="${assetsPath}tabs.js" defer></script>
+</#if>
+<#if mermaid>
+<script src="${assetsPath}mermaid.min.js" defer></script>
+</#if>
+<#if diagram>
+<script src="${assetsPath}diagram.js" defer></script>
 </#if>
 </head>
 <body>

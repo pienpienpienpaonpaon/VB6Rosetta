@@ -83,6 +83,7 @@ class ProjectGeneratorTest {
                         """
                 Type=Exe
                 Name="Demo <Test> & '${input}'"
+                Startup="Shell"
                 Form=Main.frm
                 Form="screens\\DETAIL view #購買+.frm"
                 Module=Tools; Tools.bas
@@ -94,6 +95,16 @@ class ProjectGeneratorTest {
         Run run = run(project, output, "--encoding", "UTF-8");
         assertEquals(0, run.exitCode(), run.errors());
         JsonNode report = json(output.resolve("report.json"));
+        assertEquals("Shell", report.path("startup").asText());
+        assertEquals(
+                "Projekt & Bericht",
+                report.path("files")
+                        .valueStream()
+                        .filter(file -> "Main.frm".equals(file.path("sourceFile").asText()))
+                        .findFirst()
+                        .orElseThrow()
+                        .path("caption")
+                        .asText());
         assertEquals(2, report.at("/summary/forms").asInt());
         assertEquals(4, report.at("/summary/analyzedFiles").asInt());
         assertEquals(1, report.at("/summary/skippedFiles").asInt());
@@ -107,18 +118,164 @@ class ProjectGeneratorTest {
                 json(output.resolve("ir/DETAIL view #購買+.ir.json")).at("/form/name").asText());
         String index = Files.readString(output.resolve("index.html"));
         assertTrue(index.contains("Demo &lt;Test&gt; &amp; &#39;${input}&#39;"));
+        assertTrue(index.contains("起動: Shell"));
+        assertTrue(index.contains("<a href=\"transitions.md\">画面遷移 Markdown</a>"));
+        assertTrue(index.contains("<h2 id=\"diagram\">画面遷移・関係図</h2>"));
+        assertTrue(index.contains("aria-label=\"パンくずリスト\""));
+        assertTrue(index.contains("id=\"files\""));
+        assertTrue(index.contains("id=\"diagram\""));
+        assertTrue(index.contains("id=\"transitions\""));
+        assertTrue(index.contains("href=\"#diagram\""));
+        assertTrue(index.contains("assets/diagram.js"));
+        assertTrue(index.contains("assets/mermaid.min.js"));
         assertTrue(index.contains("Shell → frmDetail"));
         assertTrue(
                 index.contains(
-                        "<a href=\"logic/Tools_logic.md\">Tools</a> → "
+                        "<a href=\"logic/Tools_logic.html\">Tools</a> → "
                                 + "<a href=\"html/DETAIL%20view%20%23%E8%B3%BC%E8%B2%B7%2B.html\">frmDetail</a>"));
         assertTrue(index.contains(" → frmMissing（未解決） · Show · L4"));
+        assertTrue(index.contains("<a href=\"xaml/xaml_migration_report.html\">WPF XAML 移植課題</a>"));
         String xaml = Files.readString(output.resolve("xaml/DETAIL view #購買+.xaml"));
         assertTrue(xaml.contains("PasswordBox"), xaml);
         assertTrue(xaml.contains("Canvas.Left=\"10"), xaml);
+        assertTrue(Files.isRegularFile(output.resolve("transitions.md")));
+        String transitionsMd = Files.readString(output.resolve("transitions.md"));
+        assertTrue(transitionsMd.contains("# 画面遷移・関係図: Demo <Test> & '${input}'"));
+        assertTrue(transitionsMd.contains("```mermaid"));
+        assertTrue(transitionsMd.contains("起動起点: `Shell`"));
+        assertTrue(transitionsMd.contains("subgraph mdi_0"));
+        assertTrue(Files.isRegularFile(output.resolve("xaml/DETAIL view #購買+.xaml.html")));
         assertTrue(Files.isRegularFile(output.resolve("xaml/xaml_migration_report.md")));
+        assertTrue(Files.isRegularFile(output.resolve("xaml/xaml_migration_report.html")));
+        assertTrue(Files.isRegularFile(output.resolve("logic/Tools_logic.html")));
         assertTrue(Files.isRegularFile(output.resolve("logic/State_logic.md")));
-        assertTrue(Files.isRegularFile(output.resolve("assets/xp.css")));
+        assertTrue(Files.isRegularFile(output.resolve("logic/State_logic.html")));
+        String detailHtml = Files.readString(output.resolve("html/DETAIL view #購買+.html"));
+        assertTrue(detailHtml.contains("../index.html"));
+        assertTrue(detailHtml.contains("../index.html#files"));
+        assertTrue(detailHtml.contains("../index.html#diagram"));
+        assertTrue(detailHtml.contains("aria-label=\"パンくずリスト\""));
+        assertTrue(
+                detailHtml.contains(
+                        "../logic/DETAIL%20view%20%23%E8%B3%BC%E8%B2%B7%2B_logic.html"));
+        assertTrue(
+                detailHtml.contains("../xaml/DETAIL%20view%20%23%E8%B3%BC%E8%B2%B7%2B.xaml.html"));
+        String detailLogicHtml =
+                Files.readString(output.resolve("logic/DETAIL view #購買+_logic.html"));
+        assertTrue(detailLogicHtml.contains("aria-label=\"パンくずリスト\""));
+        assertTrue(detailLogicHtml.contains("../index.html#diagram"));
+        assertTrue(
+                detailLogicHtml.contains("../html/DETAIL%20view%20%23%E8%B3%BC%E8%B2%B7%2B.html"));
+        assertTrue(
+                detailLogicHtml.contains(
+                        "../xaml/DETAIL%20view%20%23%E8%B3%BC%E8%B2%B7%2B.xaml.html"));
+        String toolsLogicHtml = Files.readString(output.resolve("logic/Tools_logic.html"));
+        assertTrue(toolsLogicHtml.contains("../index.html#files"));
+        assertTrue(toolsLogicHtml.contains("aria-label=\"パンくずリスト\""));
+        String detailXamlHtml = Files.readString(output.resolve("xaml/DETAIL view #購買+.xaml.html"));
+        assertTrue(detailXamlHtml.contains("aria-label=\"パンくずリスト\""));
+        assertTrue(detailXamlHtml.contains("../index.html#diagram"));
+        assertTrue(detailXamlHtml.contains("xaml_migration_report.html"));
+        String migrationHtml = Files.readString(output.resolve("xaml/xaml_migration_report.html"));
+        assertTrue(migrationHtml.contains("aria-label=\"パンくずリスト\""));
+        assertTrue(migrationHtml.contains("../index.html#diagram"));
+        assertTrue(
+                detailXamlHtml.contains(
+                        "../logic/DETAIL%20view%20%23%E8%B3%BC%E8%B2%B7%2B_logic.html"));
+        for (String key : List.of("logicHtml", "xamlHtml")) {
+            assertTrue(report.path("files").toString().contains(key), key);
+        }
+        for (String asset :
+                List.of(
+                        "xp.css",
+                        "diagram.js",
+                        "markdown-it.min.js",
+                        "markdown-it-LICENSE.txt",
+                        "highlight.min.js",
+                        "hljs-vbnet.min.js",
+                        "github.min.css",
+                        "highlight-js-LICENSE.txt",
+                        "mermaid.min.js",
+                        "mermaid-LICENSE.txt",
+                        "viewer.js",
+                        "viewer.css")) {
+            assertTrue(Files.isRegularFile(output.resolve("assets/" + asset)), asset);
+        }
+    }
+
+    @Test
+    void generatesDiagramAndTransitionsMdForHtmlOnlyProjectAndIgnoresNoneStartup()
+            throws IOException {
+        Path input = Files.createDirectory(temp.resolve("proj"));
+        write(
+                input.resolve("frmStart.frm"),
+                """
+                Begin VB.Form frmStart
+                    Caption = "開始"
+                End
+                Attribute VB_Name = "frmStart"
+                Private Sub Form_Load()
+                    frmNext.Show
+                End Sub
+                """);
+        write(
+                input.resolve("frmNext.frm"),
+                """
+                Begin VB.Form frmNext
+                    Caption = "次画面"
+                End
+                Attribute VB_Name = "frmNext"
+                """);
+        Path project =
+                write(
+                        input.resolve("HtmlOnly.vbp"),
+                        """
+                Type=Exe
+                Name="HtmlOnly"
+                Startup="(None)"
+                Form=frmStart.frm
+                Form=frmNext.frm
+                """);
+        Path output = temp.resolve("html-only-proj");
+        Run run = run(project, output, "--encoding", "UTF-8", "--targets", "html-xp");
+        assertEquals(0, run.exitCode(), run.errors());
+        JsonNode report = json(output.resolve("report.json"));
+        assertTrue(report.path("startup").isNull());
+        assertTrue(Files.isRegularFile(output.resolve("index.html")));
+        assertTrue(Files.isRegularFile(output.resolve("transitions.md")));
+        assertTrue(Files.isRegularFile(output.resolve("assets/mermaid.min.js")));
+        assertTrue(Files.isRegularFile(output.resolve("assets/diagram.js")));
+        assertFalse(Files.exists(output.resolve("assets/viewer.js")));
+        assertFalse(Files.exists(output.resolve("assets/markdown-it.min.js")));
+    }
+
+    @Test
+    void copiesOnlyRequiredViewerAssetsPerTargetCombination() throws IOException {
+        Path form =
+                write(
+                        temp.resolve("Solo.frm"),
+                        """
+                Begin VB.Form Solo
+                    Caption = "Solo"
+                    Begin VB.Label lbl
+                        Caption = "Hello"
+                    End
+                End
+                """);
+        Path htmlOnly = temp.resolve("html-only");
+        assertEquals(0, run(form, htmlOnly, "--targets", "html-xp").exitCode());
+        assertTrue(Files.isRegularFile(htmlOnly.resolve("assets/xp.css")));
+        assertFalse(Files.exists(htmlOnly.resolve("assets/viewer.js")));
+        assertFalse(Files.exists(htmlOnly.resolve("assets/markdown-it.min.js")));
+        assertFalse(Files.exists(htmlOnly.resolve("assets/mermaid.min.js")));
+
+        Path htmlAndXaml = temp.resolve("html-xaml");
+        assertEquals(0, run(form, htmlAndXaml, "--targets", "html-xp,wpf-xaml").exitCode());
+        assertTrue(Files.isRegularFile(htmlAndXaml.resolve("xaml/Solo.xaml.html")));
+        assertTrue(Files.isRegularFile(htmlAndXaml.resolve("assets/viewer.js")));
+        assertTrue(Files.isRegularFile(htmlAndXaml.resolve("assets/highlight.min.js")));
+        assertFalse(Files.exists(htmlAndXaml.resolve("assets/mermaid.min.js")));
+        assertFalse(Files.exists(htmlAndXaml.resolve("assets/hljs-vbnet.min.js")));
     }
 
     @Test

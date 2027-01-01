@@ -1,0 +1,564 @@
+.breadcrumb-bar-wide .breadcrumb-inner {
+  max-width: 1280px;
+  padding: 0.5rem clamp(0.75rem, 2.5vw, 2rem);
+}
+
+.doc-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(0.75rem, 2.5vw, 2rem);
+}
+
+.doc-header {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 1.1rem 1.4rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.doc-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.45rem;
+}
+
+.doc-header-top .doc-nav {
+  margin-bottom: 0;
+}
+
+.doc-header h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.doc-header .source {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.doc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #1e293b;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.doc-btn:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+.doc-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.doc-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.doc-layout.no-sidebar {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.doc-sidebar {
+  position: sticky;
+  top: 3.8rem;
+  max-height: calc(100vh - 4.8rem);
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.doc-layout.no-sidebar .doc-sidebar {
+  display: none;
+}
+
+.doc-toc-title {
+  margin: 0 0 0.6rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #475569;
+  text-transform: uppercase;
+}
+
+.doc-toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-toc li {
+  margin: 0.15rem 0;
+}
+
+.doc-toc li.toc-level-3 {
+  padding-left: 0.9rem;
+}
+
+.doc-toc a {
+  display: block;
+  padding: 0.25rem 0.45rem;
+  border-radius: 5px;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  color: #334155;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.doc-toc a:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.doc-toc .toc-todo-line {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  font-size: 0.76rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.doc-card {
+  max-width: none;
+  margin: 0;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: clamp(1.1rem, 2.5vw, 1.85rem);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  min-width: 0;
+}
+
+.doc-card.xaml-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.doc-render-error {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.9rem;
+}
+
+/* Markdown Typography */
+.markdown-body {
+  font-size: 15px;
+  line-height: 1.65;
+  color: #1e293b;
+  overflow-wrap: break-word;
+}
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body h1 {
+  margin: 0 0 1rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 2px solid #cbd5e1;
+  font-size: 1.55rem;
+  color: #0f172a;
+}
+
+.markdown-body h2 {
+  margin: 2rem 0 0.8rem;
+  padding: 0.15rem 0 0.35rem 0.65rem;
+  border-left: 4px solid #2563eb;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 1.25rem;
+  color: #0f172a;
+  scroll-margin-top: 4rem;
+}
+
+.markdown-body h3 {
+  margin: 1.4rem 0 0.55rem;
+  font-size: 1.05rem;
+  color: #0f172a;
+  scroll-margin-top: 4rem;
+}
+
+.markdown-body p {
+  margin: 0.65rem 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0.5rem 0 0.85rem;
+  padding-left: 1.5rem;
+}
+
+.markdown-body li {
+  margin: 0.25rem 0;
+}
+
+.markdown-body code {
+  padding: 0.12em 0.4em;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+.markdown-body pre code {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: normal;
+}
+
+.markdown-body .table-wrap {
+  margin: 0.9rem 0 1.2rem;
+  overflow-x: auto;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.markdown-body .table-wrap > table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.markdown-body .table-wrap th,
+.markdown-body .table-wrap td {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-body .table-wrap thead th {
+  background: #f1f5f9;
+  color: #0f172a;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.markdown-body .table-wrap tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.markdown-body .table-wrap tbody tr:hover {
+  background: #eff6ff;
+}
+
+/* Code Block Card */
+.code-block {
+  margin: 0.85rem 0 1.2rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f8fafc;
+}
+
+.code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.75rem;
+  background: #e2e8f0;
+  border-bottom: 1px solid #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.code-lang {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.code-copy-btn {
+  padding: 0.15rem 0.55rem;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #1e293b;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.code-copy-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.code-block pre {
+  margin: 0;
+  overflow-x: auto;
+  background: #ffffff;
+}
+
+.code-block pre code.hljs {
+  display: block;
+  padding: 0.85rem 1rem;
+  background: #ffffff;
+}
+
+/* Mermaid Diagram Card */
+.mermaid-diagram {
+  margin: 1rem 0 1.25rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+.mermaid-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.85rem;
+  background: #e2e8f0;
+  border-bottom: 1px solid #cbd5e1;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.mermaid-body {
+  padding: 1rem;
+  overflow-x: auto;
+  background: #ffffff;
+  text-align: center;
+}
+
+.mermaid-body svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-fallback {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  text-align: left;
+  overflow-x: auto;
+  background: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
+}
+
+.mermaid-note {
+  margin: 0;
+  padding: 0.45rem 0.85rem;
+  border-top: 1px solid #fed7aa;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+/* Raw Source Toggle */
+.raw-source {
+  margin: 0;
+  padding: 1rem;
+  overflow-x: auto;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre;
+  color: #0f172a;
+}
+
+/* XAML Code Viewer */
+.xaml-viewer {
+  overflow-x: auto;
+  background: #ffffff;
+}
+
+.xaml-code {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  background: #ffffff;
+}
+
+.xaml-code tr {
+  scroll-margin-top: 4rem;
+}
+
+.xaml-code tr:target {
+  background: #dbeafe;
+}
+
+.xaml-code tr.xaml-todo-line {
+  background: #fffbeb;
+}
+
+.xaml-code tr.xaml-todo-line:target {
+  background: #fef08a;
+}
+
+.xaml-code tr.xaml-todo-line .line-no {
+  border-left: 3px solid #d97706;
+  background: #fef3c7;
+}
+
+.xaml-code td {
+  padding: 0;
+  border: 0;
+  vertical-align: top;
+}
+
+.xaml-code .line-no {
+  width: 1%;
+  min-width: 3.2em;
+  padding: 0 0.7rem;
+  text-align: right;
+  user-select: none;
+  background: #f8fafc;
+  border-right: 1px solid #e2e8f0;
+  border-left: 3px solid transparent;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.xaml-code .line-no a {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.xaml-code .line-no a:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+.xaml-code .line-code {
+  padding: 0 1rem;
+  white-space: pre;
+}
+
+.xaml-code .line-code .hljs {
+  padding: 0;
+  background: transparent;
+}
+
+@media (max-width: 900px) {
+  .doc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .doc-sidebar {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media print {
+  :root {
+    background: #ffffff;
+  }
+
+  .breadcrumb-bar-wide .breadcrumb-inner {
+  max-width: 1280px;
+  padding: 0.5rem clamp(0.75rem, 2.5vw, 2rem);
+}
+
+.doc-shell {
+    max-width: none;
+    padding: 0;
+  }
+
+  .doc-header {
+    border: 0;
+    border-bottom: 1px solid #94a3b8;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0 0 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .doc-nav,
+  .doc-actions,
+  .doc-sidebar,
+  .code-copy-btn,
+  .mermaid-copy-btn {
+    display: none !important;
+  }
+
+  .doc-layout {
+    display: block;
+  }
+
+  .doc-card {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .code-block,
+  .mermaid-diagram,
+  .table-wrap {
+    break-inside: avoid;
+  }
+
+  .xaml-viewer {
+    overflow: visible;
+  }
+
+  .xaml-code .line-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

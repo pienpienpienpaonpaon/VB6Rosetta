@@ -108,13 +108,16 @@ class PublicSampleTest {
         assertTrue(report.at("/summary/forms").asInt() >= 2);
         assertEquals(0, report.at("/summary/failedFiles").asInt());
         assertTrue(Files.isRegularFile(output.resolve("index.html")));
+        assertTrue(Files.isRegularFile(output.resolve("transitions.md")));
         assertTrue(Files.isRegularFile(output.resolve("xaml/xaml_migration_report.md")));
         if ("SKSVB6".equals(id)) {
+            assertEquals("Sub Main", report.path("startup").asText());
             assertEquals("frmMain", report.at("/mdiRelationships/0/parent").asText());
             assertFalse(report.at("/mdiRelationships/0/children").isEmpty());
             assertTrue(report.toString().toLowerCase(Locale.ROOT).contains("adodb"));
         }
         if ("TailwindTraders-PointOfSale".equals(id)) {
+            assertEquals("Sub Main", report.path("startup").asText());
             assertTrue(
                     report.toString().toLowerCase(Locale.ROOT).contains("msxml2.serverxmlhttp60"));
             assertTrue(

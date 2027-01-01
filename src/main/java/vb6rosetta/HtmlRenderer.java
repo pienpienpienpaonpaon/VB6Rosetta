@@ -17,6 +17,15 @@ import vb6rosetta.ScreenIr.ResourceReference;
 
 final class HtmlRenderer {
     void write(ScreenIr ir, Path output) throws IOException {
+        write(ir, output, List.of(), List.of());
+    }
+
+    void write(
+            ScreenIr ir,
+            Path output,
+            List<DocumentViewerRenderer.Breadcrumb> breadcrumbs,
+            List<DocumentViewerRenderer.NavLink> navLinks)
+            throws IOException {
         var form = ir.form();
         int width =
                 positiveSize(form.clientWidthTwips(), Math.max(3600, extent(ir.controls(), true)));
@@ -32,6 +41,12 @@ final class HtmlRenderer {
         var model = new LinkedHashMap<String, Object>();
         model.put("caption", form.caption());
         model.put("sourceFile", ir.meta().sourceFile());
+        model.put("breadcrumbs", DocumentViewerRenderer.breadcrumbModels(breadcrumbs));
+        model.put(
+                "navLinks",
+                navLinks.stream()
+                        .map(link -> Map.of("label", link.label(), "href", link.href()))
+                        .toList());
         model.put("width", pixels(width));
         model.put(
                 "canvasStyle",

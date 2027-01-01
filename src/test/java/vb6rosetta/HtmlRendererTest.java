@@ -234,6 +234,32 @@ class HtmlRendererTest {
         assertEquals(new VbCaption("未登録", "登", 1), VbCaption.parse("未&登録"));
     }
 
+    @Test
+    void rendersBreadcrumbsAndRelatedLinksWithEscaping(@TempDir Path directory) throws IOException {
+        ScreenIr ir =
+                new FormParser()
+                        .parse(
+                                List.of("Begin VB.Form Demo", "Caption = \"Demo\"", "End"),
+                                "Demo.frm");
+        Path output = directory.resolve("demo.html");
+        new HtmlRenderer()
+                .write(
+                        ir,
+                        output,
+                        List.of(
+                                DocumentViewerRenderer.Breadcrumb.link("Proj <1>", "../index.html"),
+                                DocumentViewerRenderer.Breadcrumb.current("Demo & <画面>")),
+                        List.of(
+                                new DocumentViewerRenderer.NavLink(
+                                        "画面遷移図", "../index.html#diagram")));
+
+        String html = Files.readString(output);
+        assertTrue(html.contains("aria-label=\"パンくずリスト\""));
+        assertTrue(html.contains("<a href=\"../index.html\">Proj &lt;1&gt;</a>"));
+        assertTrue(html.contains("<span aria-current=\"page\">Demo &amp; &lt;画面&gt;</span>"));
+        assertTrue(html.contains("<a href=\"../index.html#diagram\">画面遷移図</a>"));
+    }
+
     private static String render(String form, Path directory) throws IOException {
         ScreenIr ir = new FormParser().parse(form.lines().toList(), "inputs.frm");
         Path output = directory.resolve("inputs.html");

@@ -6,6 +6,7 @@ import java.util.Map;
 record ProjectReport(
         String input,
         String projectName,
+        String startup,
         String mode,
         String encoding,
         Summary summary,
@@ -28,6 +29,7 @@ record ProjectReport(
             String kind,
             int projectLine,
             String name,
+            String caption,
             String status,
             String codeParseEngine,
             List<CodeIr.Diagnostic> diagnostics,
