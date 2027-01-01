@@ -1,6 +1,6 @@
 <#import "layout.ftlh" as layout>
 <#import "screen-preview.ftlh" as preview>
-<@layout.page title=caption + " — 画面設計書" assetsPath="../assets/" tabs=true>
+<@layout.page title=caption + " — 画面設計書" assetsPath="../assets/" tabs=true preview=true>
 <#if breadcrumbs?has_content || navLinks?has_content>
 <div class="breadcrumb-bar">
 <div class="breadcrumb-inner">
@@ -28,7 +28,27 @@
 <main>
 <h1>${caption}</h1>
 <p class="source">${sourceFile}</p>
-<section aria-label="画面レイアウト" class="preview">
+<section aria-label="画面レイアウト" class="preview-shell" id="screen-preview">
+<div class="preview-toolbar">
+<div class="preview-meta">
+<span class="preview-size" title="フォームのクライアント領域サイズ">${previewWidthPx} × ${previewHeightPx} px</span>
+<span id="preview-scale-note" class="preview-scale-note" hidden></span>
+</div>
+<div class="preview-actions">
+<div class="preview-modes" role="group" aria-label="表示モード">
+<button type="button" id="preview-fit-width" class="diagram-btn" aria-pressed="true">幅に合わせる</button>
+<button type="button" id="preview-fit-screen" class="diagram-btn" aria-pressed="false">全体に合わせる</button>
+<button type="button" id="preview-actual-size" class="diagram-btn" aria-pressed="false">100%</button>
+</div>
+<div class="diagram-zoom" role="group" aria-label="画面プレビューの拡大縮小">
+<button type="button" id="preview-zoom-out" class="diagram-btn" aria-label="縮小">−</button>
+<span id="preview-zoom-label" class="diagram-zoom-label">100%</span>
+<button type="button" id="preview-zoom-in" class="diagram-btn" aria-label="拡大">＋</button>
+</div>
+</div>
+</div>
+<div class="preview" id="preview-viewport">
+<div class="preview-stage" id="preview-stage">
 <div class="window vb-window" style="width:${width}px">
 <div class="title-bar"><div class="title-bar-text">${caption}</div></div>
 <#if hasMenus>
@@ -41,7 +61,7 @@
 </#if>
 <div class="window-body vb-canvas" style="${canvasStyle}">
 <@preview.controls items=controls/>
-</div></div></section>
+</div></div></div></div></section>
 <section class="print-tabs"><h2>タブ詳細</h2>
 <#list printedTabs as tab>
 <section class="printed-tab"><h3>${tab.name} / ${tab.caption}</h3><div class="vb-canvas" style="${tab.style}">

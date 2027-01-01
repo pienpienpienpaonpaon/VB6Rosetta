@@ -260,6 +260,36 @@ class HtmlRendererTest {
         assertTrue(html.contains("<a href=\"../index.html#diagram\">画面遷移図</a>"));
     }
 
+    @Test
+    void rendersPreviewScalingToolbarAndStage(@TempDir Path directory) throws IOException {
+        String form =
+                """
+                Begin VB.Form Scaled
+                    ClientWidth = -1
+                    ClientHeight = 0
+                    Begin VB.TextBox Wide
+                        Left = 4050
+                        Top = 1800
+                        Width = 1500
+                        Height = 300
+                    End
+                End
+                """;
+
+        String html = render(form, directory);
+
+        assertTrue(html.contains("class=\"preview-shell\" id=\"screen-preview\""));
+        assertTrue(html.contains("id=\"preview-fit-width\""));
+        assertTrue(html.contains("id=\"preview-fit-screen\""));
+        assertTrue(html.contains("id=\"preview-actual-size\""));
+        assertTrue(html.contains("id=\"preview-zoom-out\""));
+        assertTrue(html.contains("id=\"preview-zoom-in\""));
+        assertTrue(html.contains("id=\"preview-zoom-label\""));
+        assertTrue(html.contains("id=\"preview-stage\""));
+        assertTrue(html.contains("../assets/preview.js"));
+        assertTrue(html.contains("370 × 140 px"));
+    }
+
     private static String render(String form, Path directory) throws IOException {
         ScreenIr ir = new FormParser().parse(form.lines().toList(), "inputs.frm");
         Path output = directory.resolve("inputs.html");

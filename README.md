@@ -48,7 +48,7 @@ docker run --rm --network none `
   --input /workspace/in/frmSample.frm --output /workspace/out --encoding utf-8
 ```
 
-出力先の `html/frmSample.html` をブラウザーで開きます。`ir/frmSample.ir.json` に解析結果があり、`assets/` と一緒に出力ディレクトリごと移動できます。入力の既定文字コードは `cp932` です。付属サンプルは編集しやすい UTF-8 で保存し、自動テストでも CP932・CRLF に変換して確認します。
+出力先の `html/frmSample.html` をブラウザーで開きます。プレビューは初期表示で枠幅に合わせて自動縮小（小さい画面は `100%` のまま）され、ツールバーから `幅に合わせる`・`全体に合わせる`・`100%`・手動ズーム（`−` / `＋`）を切り替えられます。`ir/frmSample.ir.json` に解析結果があり、`assets/` と一緒に出力ディレクトリごと移動できます。入力の既定文字コードは `cp932` です。付属サンプルは編集しやすい UTF-8 で保存し、自動テストでも CP932・CRLF に変換して確認します。
 
 ## プロジェクト変換
 

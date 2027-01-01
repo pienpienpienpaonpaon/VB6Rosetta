@@ -48,6 +48,8 @@ final class HtmlRenderer {
                         .map(link -> Map.of("label", link.label(), "href", link.href()))
                         .toList());
         model.put("width", pixels(width));
+        model.put("previewWidthPx", Math.round(width / 15.0));
+        model.put("previewHeightPx", Math.round(height / 15.0));
         model.put(
                 "canvasStyle",
                 "height:"

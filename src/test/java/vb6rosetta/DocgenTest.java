@@ -80,6 +80,7 @@ class DocgenTest {
         assertTrue(html.contains("../assets/xp.css"));
         assertTrue(Files.isRegularFile(output.resolve("assets/xp-css-LICENSE.txt")));
         assertTrue(Files.isRegularFile(output.resolve("assets/tabs.js")));
+        assertTrue(Files.isRegularFile(output.resolve("assets/preview.js")));
         assertFalse(Files.readString(output.resolve("assets/xp.css")).contains("@font-face"));
         assertArrayEquals(original, Files.readAllBytes(input));
     }
@@ -104,7 +105,11 @@ class DocgenTest {
         }
         for (String file :
                 new String[] {
-                    "ir/sample.ir.json", "html/sample.html", "assets/xp.css", "assets/tabs.js"
+                    "ir/sample.ir.json",
+                    "html/sample.html",
+                    "assets/xp.css",
+                    "assets/tabs.js",
+                    "assets/preview.js"
                 }) {
             assertEquals(-1, Files.mismatch(first.resolve(file), second.resolve(file)));
         }

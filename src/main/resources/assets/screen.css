@@ -87,10 +87,68 @@ h3 { font-size: 1rem; }
 }
 .doc-nav a:hover { background: #eff6ff; border-color: #93c5fd; }
 .preview, .table-wrap { overflow-x: auto; }
-.preview { padding: 0.5rem; background: #dce4ee; border: 1px solid #b6c2d1; }
+.preview-shell {
+  margin: 0.75rem 0 1.25rem;
+  border: 1px solid #b6c2d1;
+  border-radius: 6px;
+  background: #dce4ee;
+}
+.preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.85rem;
+  padding: 0.5rem 0.75rem;
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+  border-radius: 5px 5px 0 0;
+}
+.preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.preview-size {
+  font-size: 0.82rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #334155;
+}
+.preview-scale-note {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #e0f2fe;
+  border: 1px solid #7dd3fc;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.preview-scale-note[hidden] { display: none; }
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+}
+.preview-modes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.preview {
+  padding: 0.75rem;
+  background: #dce4ee;
+  border-radius: 0 0 5px 5px;
+}
+.preview-stage { position: relative; }
+.preview-stage.is-scaled { overflow: hidden; }
+.preview-stage.is-scaled > .vb-window { position: absolute; top: 0; left: 0; }
 .vb-window { box-sizing: content-box; }
 .vb-window .window-body { margin: 0; }
-.vb-canvas { position: relative; }
+.vb-canvas { position: relative; overflow: hidden; }
 .vb-control { position: absolute; box-sizing: border-box; line-height: 1.3; }
 .vb-canvas :is(button, input, textarea, select, option, label, .grid-preview table) { font: inherit; }
 .vb-control > :is(span, button, input, textarea, select, label), .tab-strip button {
@@ -226,9 +284,12 @@ thead { background: #e2e8f0; }
   background: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 4px;
+  box-shadow: none;
   cursor: pointer;
 }
 .diagram-btn:hover:not(:disabled) { background: #e2e8f0; border-color: #94a3b8; }
+.diagram-btn:not(:disabled):active { box-shadow: none; }
+.diagram-btn[aria-pressed="true"] { background: #dbeafe; border-color: #2563eb; color: #1e3a8a; }
 .diagram-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .diagram-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .diagram-hint {
@@ -277,8 +338,11 @@ thead { background: #e2e8f0; }
 @media print {
   :root { background: #fff; }
   main { max-width: none; padding: 0; }
-  .breadcrumb-bar, .doc-nav, .diagram-toolbar, .diagram-raw { display: none !important; }
+  .breadcrumb-bar, .doc-nav, .preview-toolbar, .diagram-toolbar, .diagram-raw { display: none !important; }
+  .preview-shell { border: 0; background: transparent; }
   .preview, .table-wrap, .diagram-stage { overflow: visible; }
+  .preview-stage.is-scaled { width: auto !important; height: auto !important; overflow: visible !important; }
+  .preview-stage.is-scaled > .vb-window { position: static !important; transform: none !important; }
   .relation-diagram { break-inside: avoid; }
   .print-tabs:has(.printed-tab) { display: block; }
   .printed-tab { break-inside: avoid; }

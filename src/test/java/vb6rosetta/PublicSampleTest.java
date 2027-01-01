@@ -79,7 +79,7 @@ class PublicSampleTest {
         if (form.has("previewContains")) {
             assertTrue(html.contains(form.get("previewContains").asText()));
         }
-        for (String asset : new String[] {"xp.css", "screen.css", "tabs.js"}) {
+        for (String asset : new String[] {"xp.css", "screen.css", "tabs.js", "preview.js"}) {
             assertTrue(html.contains("../assets/" + asset), asset);
             assertTrue(Files.isRegularFile(output.resolve("assets").resolve(asset)), asset);
         }

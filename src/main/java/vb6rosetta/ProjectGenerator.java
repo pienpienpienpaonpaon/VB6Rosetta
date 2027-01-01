@@ -24,7 +24,7 @@ import vb6rosetta.ProjectReport.FileResult;
 
 final class ProjectGenerator {
     private static final List<String> BASE_ASSETS =
-            List.of("xp.css", "xp-css-LICENSE.txt", "screen.css", "tabs.js");
+            List.of("xp.css", "xp-css-LICENSE.txt", "screen.css", "tabs.js", "preview.js");
     private static final List<String> VIEWER_COMMON_ASSETS =
             List.of(
                     "viewer.css",

@@ -188,6 +188,7 @@ class ProjectGeneratorTest {
         for (String asset :
                 List.of(
                         "xp.css",
+                        "preview.js",
                         "diagram.js",
                         "markdown-it.min.js",
                         "markdown-it-LICENSE.txt",
