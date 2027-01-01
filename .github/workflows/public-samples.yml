@@ -1,0 +1,65 @@
+name: Public Samples Regression
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  public-samples:
+    name: Public VB6 Samples Regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - name: Fetch pinned public VB6 samples
+        run: pwsh -NoLogo -NoProfile -File scripts/Get-PublicSamples.ps1
+
+      - name: Run PublicSampleTest (JUnit in Maven container)
+        run: |
+          mkdir -p "$HOME/.m2/repository"
+          docker run --rm \
+            -u "$(id -u):$(id -g)" \
+            --mount "type=bind,source=${PWD},target=/workspace" \
+            --mount "type=bind,source=${HOME}/.m2/repository,target=/m2" \
+            --workdir /workspace \
+            maven:3.9.13-eclipse-temurin-21-noble \
+            mvn --batch-mode --no-transfer-progress \
+              -Duser.home=/tmp \
+              -Dmaven.repo.local=/m2 \
+              -Dvb6.samples.root=testdata/repos \
+              -Dtest=PublicSampleTest \
+              test
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: vb6rosetta:public-samples
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Run Docker offline public sample checks
+        run: pwsh -NoLogo -NoProfile -File scripts/Test-PublicSamples.ps1 -Image vb6rosetta:public-samples

@@ -33,6 +33,17 @@ docker run --rm `
 
 同じ Docker コマンドの最後を `mvn --batch-mode --no-transfer-progress verify` にすると、レポートがホスト側の `target/java-docker/` に出力されます。
 
+## CI（GitHub Actions）
+
+リポジトリには 2 つの GitHub Actions ワークフローがあります。
+
+- [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) — `master` への push / pull request および手動実行（`workflow_dispatch`）で実行します。
+  - `java-lint`: `maven:3.9.13-eclipse-temurin-21-noble` コンテナで Enforcer（`validate`）、Spotless、Checkstyle、`javac -Xlint:all -Werror`、SpotBugs を検査。失敗時は Checkstyle / SpotBugs の XML レポートをアップロード。
+  - `java-test`: 同コンテナで JUnit 5 単体テストと JaCoCo カバレッジ閾値（行 95% / 分岐 85%）を検査（Spotless / Checkstyle / SpotBugs はスキップ）。サマリーを Job Summary に出力し、Surefire / JaCoCo のレポートを保存。
+  - `repo-lint`: `actionlint`（`shellcheck` 自動連携）、Hadolint（`Dockerfile`）、カスタム JS（`*.min.js` 以外）の `node --check`、JSON / XML 設定ファイルの妥当性検証、`scripts/*.ps1` の PowerShell 構文検査を実行。
+  - `docker-smoke`: `java-lint` / `java-test` 成功後に Docker イメージをビルドし、`--network none`・入力 `:ro` マウントで `--help` および `src/test/resources/frmSample.frm` の変換・出力検証（JSON / XML 妥当性を含む）を実行。
+- [`.github/workflows/public-samples.yml`](./.github/workflows/public-samples.yml) — 外部リポジトリの取得を伴う公開 VB6 サンプル回帰テストのため、手動実行（`workflow_dispatch`）専用に分離しています。`scripts/Get-PublicSamples.ps1`、`PublicSampleTest`、Docker イメージビルド、`scripts/Test-PublicSamples.ps1` を順に実行します。
+
 ## Docker で実行する
 
 Docker の Linux コンテナを使用します。初回ビルドでは、ベースイメージと Maven の依存パッケージを取得します。PowerShell でリポジトリルートから付属の合成フォームを変換できます。
@@ -109,6 +120,9 @@ LLM に移植を依頼するときは、`manifest.json` の `migrationArtifacts`
 - 書式の統一に Spotless 2.46.1 と Google Java Format 1.28.0（いずれも Apache License 2.0）を使用します。[Spotless](https://github.com/diffplug/spotless/blob/main/LICENSE.txt)・[Google Java Format](https://github.com/google/google-java-format/blob/master/LICENSE)
 - 静的解析に Maven Checkstyle Plugin 3.6.0 と SpotBugs Maven Plugin 4.9.3.0（いずれも Apache License 2.0）を使用します。解析エンジンは Checkstyle 10.26.1（LGPL 2.1 以降）と SpotBugs 4.9.3（LGPL 2.1）です。[Maven Checkstyle Plugin](https://maven.apache.org/plugins/maven-checkstyle-plugin/)・[Checkstyle](https://checkstyle.org/licenses.html)・[SpotBugs Maven Plugin](https://spotbugs.github.io/spotbugs-maven-plugin/licenses.html)・[SpotBugs](https://github.com/spotbugs/spotbugs/blob/master/LICENSE)
 - ビルド環境の検証に Maven Enforcer Plugin 3.6.2（Apache License 2.0）、カバレッジの計測に JaCoCo 0.8.14（EPL 2.0）を使用します。[Maven Enforcer Plugin](https://maven.apache.org/enforcer/maven-enforcer-plugin/)・[JaCoCo](https://www.jacoco.org/jacoco/trunk/doc/license.html)
+- CI（GitHub Actions）専用で、成果物には同梱しません:
+  - `actionlint` 1.7.12（MIT）: [rhysd/actionlint](https://github.com/rhysd/actionlint)（ワークフローと `run:` スクリプトの静的検査）
+  - `hadolint/hadolint-action` v3.5.0（MIT、内部で Hadolint GPL-3.0 を利用）: [hadolint/hadolint-action](https://github.com/hadolint/hadolint-action)（`Dockerfile` の静的検査）
 - 画面プレビューに XP.css 0.2.6（MIT）を同梱します。フォント定義とソースマップ参照を取り除き、表示にはシステムフォントを使います。[XP.css](https://github.com/botoxparty/XP.css)・[同梱ライセンス](./src/main/resources/assets/xp-css-LICENSE.txt)
 - ロジック Markdown と XAML のオフライン閲覧用に以下を同梱します。`file://` で動作するよう UMD / クラシックビルドを使用し、ソースマップ参照は取り除いています。
   - markdown-it 15.3.0（MIT）: [markdown-it](https://github.com/markdown-it/markdown-it)・[同梱ライセンス](./src/main/resources/assets/markdown-it-LICENSE.txt)

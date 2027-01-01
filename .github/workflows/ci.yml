@@ -1,0 +1,331 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  java-lint:
+    name: Java Lint & Static Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: maven:3.9.13-eclipse-temurin-21-noble
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - name: Validate build toolchain (Enforcer)
+        run: mvn --batch-mode --no-transfer-progress -Dmaven.repo.local="$HOME/.m2/repository" validate
+
+      - name: Check Java formatting (Spotless)
+        run: mvn --batch-mode --no-transfer-progress -Dmaven.repo.local="$HOME/.m2/repository" spotless:check
+
+      - name: Check Java style (Checkstyle)
+        run: mvn --batch-mode --no-transfer-progress -Dmaven.repo.local="$HOME/.m2/repository" checkstyle:check
+
+      - name: Compile (-Xlint:all -Werror) & run SpotBugs
+        run: mvn --batch-mode --no-transfer-progress -Dmaven.repo.local="$HOME/.m2/repository" test-compile spotbugs:check
+
+      - name: Upload lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: java-lint-reports
+          path: |
+            target/checkstyle-result.xml
+            target/spotbugsXml.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  java-test:
+    name: Java Unit Tests & Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: maven:3.9.13-eclipse-temurin-21-noble
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - name: Run unit tests & verify JaCoCo coverage
+        run: >-
+          mvn --batch-mode --no-transfer-progress
+          -Dmaven.repo.local="$HOME/.m2/repository"
+          -Dspotless.check.skip=true
+          -Dcheckstyle.skip=true
+          -Dspotbugs.skip=true
+          verify
+
+      - name: Write test and coverage summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Java Unit Tests & Coverage"
+            echo ""
+            shopt -s nullglob
+            report_files=(target/surefire-reports/TEST-*.xml)
+            if (( ${#report_files[@]} > 0 )); then
+              awk '
+                function attr_value(line, name,    pattern, val) {
+                  pattern = name "=\"[^\"]*\""
+                  if (match(line, pattern)) {
+                    val = substr(line, RSTART + length(name) + 2, RLENGTH - length(name) - 3)
+                    return val + 0
+                  }
+                  return 0
+                }
+                /<testsuite[[:space:]]/ {
+                  tests += attr_value($0, "tests")
+                  failures += attr_value($0, "failures")
+                  errors += attr_value($0, "errors")
+                  skipped += attr_value($0, "skipped")
+                  suites++
+                }
+                END {
+                  passed = tests - failures - errors - skipped
+                  printf "### Unit Tests (Surefire)\n\n"
+                  printf "| Suites | Tests | Passed | Failures | Errors | Skipped |\n"
+                  printf "| ---: | ---: | ---: | ---: | ---: | ---: |\n"
+                  printf "| %d | %d | %d | %d | %d | %d |\n\n", suites, tests, passed, failures, errors, skipped
+                }
+              ' "${report_files[@]}"
+            else
+              echo "Surefire reports not found."
+              echo ""
+            fi
+            if [[ -f target/site/jacoco/jacoco.csv ]]; then
+              awk -F',' '
+                NR > 1 {
+                  branch_missed += $6
+                  branch_covered += $7
+                  line_missed += $8
+                  line_covered += $9
+                }
+                END {
+                  line_total = line_missed + line_covered
+                  branch_total = branch_missed + branch_covered
+                  line_pct = (line_total > 0) ? (line_covered * 100.0 / line_total) : 0
+                  branch_pct = (branch_total > 0) ? (branch_covered * 100.0 / branch_total) : 0
+                  printf "### Coverage (JaCoCo)\n\n"
+                  printf "| Metric | Covered | Missed | Total | Ratio |\n"
+                  printf "| --- | ---: | ---: | ---: | ---: |\n"
+                  printf "| Line | %d | %d | %d | %.2f%% |\n", line_covered, line_missed, line_total, line_pct
+                  printf "| Branch | %d | %d | %d | %.2f%% |\n", branch_covered, branch_missed, branch_total, branch_pct
+                }
+              ' target/site/jacoco/jacoco.csv
+            else
+              echo "JaCoCo coverage report not found."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: java-test-reports
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  repo-lint:
+    name: Repository Linters
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Lint GitHub Actions workflows (actionlint)
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+        run: |
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          base_url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          checksums="actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          curl -fsSL -o "${tmp_dir}/${archive}" "${base_url}/${archive}"
+          curl -fsSL -o "${tmp_dir}/${checksums}" "${base_url}/${checksums}"
+          (
+            cd "$tmp_dir"
+            sha256sum --ignore-missing --check "$checksums"
+            tar -xzf "$archive" actionlint
+          )
+          "${tmp_dir}/actionlint" -color
+
+      - name: Lint Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+      - name: Syntax-check custom JavaScript assets
+        run: |
+          shopt -s nullglob
+          checked=0
+          for file in src/main/resources/assets/*.js; do
+            if [[ "$file" == *.min.js ]]; then
+              continue
+            fi
+            node --check "$file"
+            echo "OK: $file"
+            checked=$((checked + 1))
+          done
+          if (( checked == 0 )); then
+            echo "No custom JavaScript files found." >&2
+            exit 1
+          fi
+
+      - name: Validate JSON and XML configuration files
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          json_files = [pathlib.Path("scripts/public-samples.json")]
+          for path in json_files:
+              with path.open("r", encoding="utf-8") as fh:
+                  json.load(fh)
+              print(f"OK JSON: {path}")
+
+          xml_files = [
+              pathlib.Path("pom.xml"),
+              pathlib.Path("config/checkstyle.xml"),
+              pathlib.Path("config/spotbugs-exclude.xml"),
+          ]
+          for path in xml_files:
+              ET.parse(path)
+              print(f"OK XML: {path}")
+          PY
+
+      - name: Syntax-check PowerShell scripts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $failed = $false
+          foreach ($file in Get-ChildItem -Path "scripts" -Filter "*.ps1" | Sort-Object Name) {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+              $failed = $true
+              foreach ($err in $errors) {
+                Write-Error "$($file.FullName):$($err.Extent.StartLineNumber):$($err.Extent.StartColumnNumber): $($err.Message)"
+              }
+            } else {
+              Write-Output "OK PowerShell: $($file.FullName)"
+            }
+          }
+          if ($failed) {
+            exit 1
+          }
+
+  docker-smoke:
+    name: Docker Build & Offline CLI Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs:
+      - java-lint
+      - java-test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: vb6rosetta:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Run offline CLI smoke test (--network none)
+        run: |
+          docker run --rm --network none vb6rosetta:ci --help
+          smoke_out="${RUNNER_TEMP}/smoke-out"
+          mkdir -p "$smoke_out"
+          docker run --rm --network none \
+            --mount "type=bind,source=${PWD}/src/test/resources,target=/workspace/in,readonly" \
+            --mount "type=bind,source=${smoke_out},target=/workspace/out" \
+            vb6rosetta:ci \
+            --input /workspace/in/frmSample.frm \
+            --output /workspace/out \
+            --encoding utf-8 \
+            --targets html-xp,wpf-xaml,logic-md
+          expected=(
+            html/frmSample.html
+            ir/frmSample.ir.json
+            xaml/frmSample.xaml
+            logic/frmSample_logic.md
+            assets/xp.css
+            assets/screen.css
+            assets/tabs.js
+            assets/preview.js
+          )
+          for rel in "${expected[@]}"; do
+            if [[ ! -f "${smoke_out}/${rel}" ]]; then
+              echo "Missing expected smoke-test output: ${rel}" >&2
+              exit 1
+            fi
+          done
+          python3 - "$smoke_out" <<'PY'
+          import json
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          out_dir = pathlib.Path(sys.argv[1])
+          ir_path = out_dir / "ir" / "frmSample.ir.json"
+          with ir_path.open("r", encoding="utf-8") as fh:
+              json.load(fh)
+          print(f"OK JSON: {ir_path}")
+
+          xaml_path = out_dir / "xaml" / "frmSample.xaml"
+          ET.parse(xaml_path)
+          print(f"OK XML: {xaml_path}")
+          PY
