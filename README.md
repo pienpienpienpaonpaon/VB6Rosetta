@@ -38,13 +38,13 @@ docker run --rm `
 Docker の Linux コンテナを使用します。初回ビルドでは、ベースイメージと Maven の依存パッケージを取得します。PowerShell でリポジトリルートから付属の合成フォームを変換できます。
 
 ```powershell
-docker build --load --tag vb6-docgen:phase1 .
+docker build --load --tag vb6rosetta:latest .
 $inputPath = (Resolve-Path -LiteralPath 'src/test/resources').Path
-$outputPath = (New-Item -ItemType Directory -Force -Path 'target/phase1-demo').FullName
+$outputPath = (New-Item -ItemType Directory -Force -Path 'target/vb6rosetta-demo').FullName
 docker run --rm --network none `
   --mount "type=bind,source=$inputPath,target=/workspace/in,readonly" `
   --mount "type=bind,source=$outputPath,target=/workspace/out" `
-  vb6-docgen:phase1 `
+  vb6rosetta:latest `
   --input /workspace/in/frmSample.frm --output /workspace/out --encoding utf-8
 ```
 
@@ -79,7 +79,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/Get-Public
 
 ```powershell
 mvn '-Dvb6.samples.root=testdata/repos' '-Dtest=PublicSampleTest' test
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/Test-PublicSamples.ps1 -Image vb6-docgen:phase1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/Test-PublicSamples.ps1 -Image vb6rosetta:latest
 ```
 
 JUnit は代表フォームとプロジェクトを変換し、キャプション、ローカル資産、画面遷移とコード解析結果を照合します。Docker のスクリプトは版を確認して許可拡張子のファイルだけを隔離し、読み取り専用の入力と `--network none` で CLI を実行します。出力は `target/public-samples/` に保存されます。[検証結果](./doc/task/2026-12-31-vb6-sample-validation/実施ログ.md)・[修正計画](./doc/task/2026-12-31-vb6-sample-validation/計画.md)

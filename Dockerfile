@@ -7,5 +7,5 @@ RUN mvn --batch-mode --no-transfer-progress verify
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY --from=build /build/target/vb6-docgen.jar /app/vb6-docgen.jar
-ENTRYPOINT ["java", "-jar", "/app/vb6-docgen.jar"]
+COPY --from=build /build/target/vb6rosetta.jar /app/vb6rosetta.jar
+ENTRYPOINT ["java", "-jar", "/app/vb6rosetta.jar"]

@@ -11,14 +11,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-public final class Docgen {
+public final class Vb6Rosetta {
     private static final String USAGE =
             """
-            Usage: vb6-docgen --input <file.frm|project.vbp> --output <directory>
-                             [--encoding cp932|utf-8|windows-1252|gbk]
-                             [--mode hybrid|strict|regex]
-                             [--targets html-xp,wpf-xaml,logic-md] [--include-source]
-                   vb6-docgen --help
+            Usage: vb6rosetta --input <file.frm|project.vbp> --output <directory>
+                              [--encoding cp932|utf-8|windows-1252|gbk]
+                              [--mode hybrid|strict|regex]
+                              [--targets html-xp,wpf-xaml,logic-md] [--include-source]
+                   vb6rosetta --help
             """;
 
     public static void main(String[] args) {

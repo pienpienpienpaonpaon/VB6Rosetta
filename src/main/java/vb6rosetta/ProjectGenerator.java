@@ -16,11 +16,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import vb6rosetta.Docgen.Options;
-import vb6rosetta.Docgen.Target;
 import vb6rosetta.ProjectInput.Kind;
 import vb6rosetta.ProjectInput.Reference;
 import vb6rosetta.ProjectReport.FileResult;
+import vb6rosetta.Vb6Rosetta.Options;
+import vb6rosetta.Vb6Rosetta.Target;
 
 final class ProjectGenerator {
     private static final List<String> BASE_ASSETS =
@@ -619,7 +619,7 @@ final class ProjectGenerator {
 
     private void copyAssetList(List<String> assets) throws IOException {
         for (String asset : assets) {
-            try (var resource = Docgen.class.getResourceAsStream("/assets/" + asset)) {
+            try (var resource = Vb6Rosetta.class.getResourceAsStream("/assets/" + asset)) {
                 if (resource == null) {
                     throw new IOException("アプリケーション資産が見つかりません — " + asset);
                 }

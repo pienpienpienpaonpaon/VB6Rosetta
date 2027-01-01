@@ -138,7 +138,7 @@ class PublicSampleTest {
         try (PrintStream out = new PrintStream(OutputStream.nullOutputStream());
                 PrintStream err = new PrintStream(error, true, StandardCharsets.UTF_8)) {
             int code =
-                    Docgen.run(
+                    Vb6Rosetta.run(
                             new String[] {
                                 "--input",
                                 input.toString(),

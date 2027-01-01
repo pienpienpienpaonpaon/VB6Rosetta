@@ -411,7 +411,7 @@ class ProjectGeneratorTest {
         try (var out = new PrintStream(OutputStream.nullOutputStream());
                 var err = new PrintStream(errors, true, StandardCharsets.UTF_8)) {
             return new Run(
-                    Docgen.run(args.toArray(String[]::new), out, err),
+                    Vb6Rosetta.run(args.toArray(String[]::new), out, err),
                     errors.toString(StandardCharsets.UTF_8));
         }
     }

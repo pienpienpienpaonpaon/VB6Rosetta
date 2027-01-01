@@ -18,7 +18,7 @@ import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class DocgenTest {
+class Vb6RosettaTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @TempDir Path temp;
@@ -143,7 +143,11 @@ class DocgenTest {
 
     @Test
     void providesHelpAndRejectsUnsupportedArguments() {
-        assertEquals(0, run("--help").code());
+        Result help = run("--help");
+        assertEquals(0, help.code());
+        assertTrue(help.output().contains("Usage: vb6rosetta"));
+        assertTrue(help.output().contains("vb6rosetta --help"));
+        assertFalse(help.output().contains("vb6-docgen"));
         assertEquals(2, run("--input", "readme.txt", "--output", "out").code());
         assertEquals(2, run("--input", "screen.frm", "--output", "out", "--targets", "pdf").code());
         assertEquals(
@@ -176,20 +180,23 @@ class DocgenTest {
 
     private static String fixture() throws IOException {
         try (var resource =
-                Objects.requireNonNull(DocgenTest.class.getResourceAsStream("/frmSample.frm"))) {
+                Objects.requireNonNull(
+                        Vb6RosettaTest.class.getResourceAsStream("/frmSample.frm"))) {
             return new String(resource.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
     private static Result run(String... arguments) {
+        var stdout = new ByteArrayOutputStream();
         var error = new ByteArrayOutputStream();
-        try (var output =
-                        new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+        try (var output = new PrintStream(stdout, true, StandardCharsets.UTF_8);
                 var stderr = new PrintStream(error, true, StandardCharsets.UTF_8)) {
             return new Result(
-                    Docgen.run(arguments, output, stderr), error.toString(StandardCharsets.UTF_8));
+                    Vb6Rosetta.run(arguments, output, stderr),
+                    stdout.toString(StandardCharsets.UTF_8),
+                    error.toString(StandardCharsets.UTF_8));
         }
     }
 
-    private record Result(int code, String error) {}
+    private record Result(int code, String output, String error) {}
 }

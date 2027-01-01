@@ -258,10 +258,10 @@ RUN mvn -q -DskipTests package
 # Runtime stage
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY --from=builder /build/target/vb6-docgen.jar /app/vb6-docgen.jar
+COPY --from=builder /build/target/vb6rosetta.jar /app/vb6rosetta.jar
 COPY assets/xp.css /app/assets/xp.css
 
-ENTRYPOINT ["java", "-jar", "/app/vb6-docgen.jar"]
+ENTRYPOINT ["java", "-jar", "/app/vb6rosetta.jar"]
 ````
 
 ### 6.3. CLI インターフェースと実行例
@@ -272,7 +272,7 @@ ENTRYPOINT ["java", "-jar", "/app/vb6-docgen.jar"]
 docker run --rm \
   -v /path/to/vb6_src:/workspace/in:ro \
   -v /path/to/output:/workspace/out \
-  vb6-docgen:latest \
+  vb6rosetta:latest \
   --input /workspace/in/Project1.vbp \
   --output /workspace/out \
   --mode hybrid \

@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$CorpusRoot,
-    [string]$Image = 'vb6-docgen:phase1',
+    [string]$Image = 'vb6rosetta:latest',
     [string]$OutputRoot
 )
 
@@ -58,7 +58,7 @@ function Copy-ProjectInputs($Sample, $Checkout, $Destination) {
     }
 }
 
-function Invoke-Docgen($InputPath, $OutputPath, $FormPath, $Encoding) {
+function Invoke-Vb6Rosetta($InputPath, $OutputPath, $FormPath, $Encoding) {
     $arguments = @(
         'run', '--rm', '--pull', 'never', '--network', 'none',
         '--volume', "${InputPath}:/input:ro", '--volume', "${OutputPath}:/output",
@@ -96,7 +96,7 @@ foreach ($sample in $samples) {
         $output = (New-Item -ItemType Directory -Path (Join-Path $sampleOutput "$formNumber-$stem")).FullName
         Write-Host "$($sample.id)/$($form.path) ($encoding)"
 
-        $exitCode = Invoke-Docgen $original $output $form.path $encoding
+        $exitCode = Invoke-Vb6Rosetta $original $output $form.path $encoding
         if ($exitCode -eq 2 -and $encoding -notin 'cp932', 'utf-8') {
             if (Get-ChildItem -LiteralPath $output) {
                 throw "The rejected invocation created artifacts for $($form.path)."
@@ -110,7 +110,7 @@ foreach ($sample in $samples) {
             $decoded = $decoder.GetString([IO.File]::ReadAllBytes($source))
             [IO.File]::WriteAllText((Join-Path $normalized $form.path), $decoded, [Text.UTF8Encoding]::new($false))
             Write-Host "Exit $exitCode. Retrying with a UTF-8 copy of the form."
-            $exitCode = Invoke-Docgen $normalized $output $form.path 'utf-8'
+            $exitCode = Invoke-Vb6Rosetta $normalized $output $form.path 'utf-8'
         }
         if ($exitCode -ne 0) {
             throw "Form conversion exited with $exitCode."
