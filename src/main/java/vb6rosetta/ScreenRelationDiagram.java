@@ -774,9 +774,7 @@ final class ScreenRelationDiagram {
         }
 
         private static boolean hasMainProcedure(FileResult module) {
-            return module.moduleCode() != null
-                    && module.moduleCode().procedures().stream()
-                            .anyMatch(procedure -> "main".equalsIgnoreCase(procedure.name()));
+            return module.hasMain();
         }
 
         private static String formatReferenceDetail(CodeIr.Transition evidence) {

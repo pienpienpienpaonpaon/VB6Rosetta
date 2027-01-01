@@ -21,7 +21,7 @@
 <h1>${name}</h1>
 <p class="source">${input} · ${mode} · ${encoding}<#if startup??> · 起動: ${startup}</#if></p>
 <p>生成 ${summary.forms} 画面 · AST 成功 ${summary.astSuccesses} ファイル · フォールバック ${summary.regexFallbackFiles} ファイル · エラー ${summary.failedFiles} 件</p>
-<p><a href="report.json">解析レポート</a><#if hasTransitionsMd> · <a href="transitions.md">画面遷移 Markdown</a></#if><#if hasXamlMigrationHtml> · <a href="xaml/xaml_migration_report.html">WPF XAML 移植課題</a></#if></p>
+<p><a href="report.json">解析レポート</a><#if hasTransitionsMd> · <a href="transitions.md">画面遷移 Markdown</a></#if><#if hasXamlMigrationHtml> · <a href="xaml/xaml_migration_report.html">WPF XAML 移植課題</a></#if> · <a href="manifest.json">LLM マニフェスト</a> · <a href="LLM_INDEX.md">LLM 移植ガイド</a></p>
 <h2 id="files">画面とモジュール</h2>
 <div class="table-wrap"><table>
 <thead><tr><th>名称</th><th>元ファイル</th><th>状態</th><th>生成物</th></tr></thead>

@@ -65,10 +65,11 @@ class ScreenRelationDiagramTest {
                                         null,
                                         "error",
                                         null,
+                                        false,
+                                        0,
                                         List.of(),
                                         List.of(),
-                                        Map.of(),
-                                        null)),
+                                        Map.of())),
                         List.of(),
                         List.of(
                                 transition(
@@ -116,10 +117,11 @@ class ScreenRelationDiagramTest {
                                         null,
                                         "ok",
                                         "proleap-ast",
+                                        false,
+                                        0,
                                         List.of(),
                                         List.of(),
-                                        Map.of(),
-                                        null)),
+                                        Map.of())),
                         List.of(),
                         List.of());
         String unresolved = ScreenRelationDiagram.build(missingSubMain).defaultMermaid();
@@ -436,10 +438,11 @@ class ScreenRelationDiagramTest {
                         null,
                         "ok",
                         "proleap-ast",
+                        false,
+                        0,
                         List.of(),
                         List.of(),
-                        Map.of("logicHtml", "logic/modCallerHtml_logic.html"),
-                        null);
+                        Map.of("logicHtml", "logic/modCallerHtml_logic.html"));
         FileResult callerWithLogicMd =
                 new FileResult(
                         "modCallerMd.bas",
@@ -449,10 +452,11 @@ class ScreenRelationDiagramTest {
                         null,
                         "ok",
                         "proleap-ast",
+                        false,
+                        0,
                         List.of(),
                         List.of(),
-                        Map.of("logic", "logic/modCallerMd_logic.md"),
-                        null);
+                        Map.of("logic", "logic/modCallerMd_logic.md"));
         FileResult callerWithNoArtifact =
                 new FileResult(
                         "modNoArt.bas",
@@ -462,10 +466,11 @@ class ScreenRelationDiagramTest {
                         null,
                         "ok",
                         "proleap-ast",
+                        false,
+                        0,
                         List.of(),
                         List.of(),
-                        Map.of(),
-                        null);
+                        Map.of());
         FileResult callerForm = form("frmCaller.frm", "frmCaller", "呼出元", "html/frmCaller.html");
         FileResult failedWithDiag =
                 new FileResult(
@@ -476,10 +481,11 @@ class ScreenRelationDiagramTest {
                         null,
                         "error",
                         null,
+                        false,
+                        0,
                         List.of(new CodeIr.Diagnostic("error", 4, "構文エラーです")),
                         List.of(),
-                        Map.of(),
-                        null);
+                        Map.of());
         FileResult failedNoDiag =
                 new FileResult(
                         "frmFailNoDiag.frm",
@@ -489,10 +495,11 @@ class ScreenRelationDiagramTest {
                         null,
                         "error",
                         null,
+                        false,
+                        0,
                         List.of(),
                         List.of(),
-                        Map.of(),
-                        null);
+                        Map.of());
         FileResult skippedForm =
                 new FileResult(
                         "frmSkip.frm",
@@ -502,10 +509,11 @@ class ScreenRelationDiagramTest {
                         null,
                         "skipped",
                         null,
+                        false,
+                        0,
                         List.of(new CodeIr.Diagnostic("warning", 6, " ")),
                         List.of(),
-                        Map.of(),
-                        null);
+                        Map.of());
         FileResult skippedModule =
                 new FileResult(
                         "ReadMe.txt",
@@ -515,10 +523,11 @@ class ScreenRelationDiagramTest {
                         null,
                         "skipped",
                         null,
+                        false,
+                        0,
                         List.of(),
                         List.of(),
-                        Map.of(),
-                        null);
+                        Map.of());
         ProjectReport report =
                 new ProjectReport(
                         "Unres.vbp",
@@ -648,7 +657,7 @@ class ScreenRelationDiagramTest {
     }
 
     private static Summary summary(int forms) {
-        return new Summary(forms, forms, 0, 0, forms, forms, forms == 0 ? null : 1.0, 0, 0);
+        return new Summary(forms, forms, 0, 0, forms, forms, forms == 0 ? null : 1.0, 0, 0, 0, 0);
     }
 
     private static FileResult form(String file, String name, String caption, String html) {
@@ -660,27 +669,15 @@ class ScreenRelationDiagramTest {
                 caption,
                 "ok",
                 "proleap-ast",
+                false,
+                0,
                 List.of(),
                 List.of(),
-                Map.of("html", html),
-                null);
+                Map.of("html", html));
     }
 
     private static FileResult moduleWithMain(String file, String name, String logicPath) {
         String artifactKey = logicPath.endsWith(".html") ? "logicHtml" : "logic";
-        CodeIr code =
-                new CodeIr(
-                        file,
-                        "hybrid",
-                        "proleap-ast",
-                        List.of(),
-                        List.of(
-                                new CodeIr.Procedure(
-                                        "Main", "Sub", "Public", List.of(), null, false, null, null,
-                                        1, 5, "ast")),
-                        List.of(),
-                        List.of(),
-                        0);
         return new FileResult(
                 file,
                 "MODULE",
@@ -689,10 +686,11 @@ class ScreenRelationDiagramTest {
                 null,
                 "ok",
                 "proleap-ast",
+                true,
+                1,
                 List.of(),
                 List.of(),
-                Map.of(artifactKey, logicPath),
-                code);
+                Map.of(artifactKey, logicPath));
     }
 
     private static Transition transition(

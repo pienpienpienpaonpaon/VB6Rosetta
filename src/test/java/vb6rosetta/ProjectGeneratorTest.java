@@ -106,8 +106,57 @@ class ProjectGeneratorTest {
                         .path("caption")
                         .asText());
         assertEquals(2, report.at("/summary/forms").asInt());
+        assertEquals(1, report.at("/summary/modules").asInt());
+        assertEquals(1, report.at("/summary/classes").asInt());
         assertEquals(4, report.at("/summary/analyzedFiles").asInt());
         assertEquals(1, report.at("/summary/skippedFiles").asInt());
+        assertFalse(report.toString().contains("moduleCode"));
+        assertTrue(
+                report.path("files")
+                        .valueStream()
+                        .filter(file -> "Tools.bas".equals(file.path("sourceFile").asText()))
+                        .findFirst()
+                        .orElseThrow()
+                        .at("/artifacts/ir")
+                        .asText()
+                        .equals("ir/Tools.ir.json"));
+        JsonNode toolsIr = json(output.resolve("ir/Tools.ir.json"));
+        assertEquals("Tools.bas", toolsIr.at("/meta/sourceFile").asText());
+        assertEquals("MODULE", toolsIr.at("/meta/kind").asText());
+        assertEquals("Tools", toolsIr.at("/meta/name").asText());
+        assertEquals(1, toolsIr.at("/code/procedures").size());
+        JsonNode stateIr = json(output.resolve("ir/State.ir.json"));
+        assertEquals("CLASS", stateIr.at("/meta/kind").asText());
+        assertEquals("State", stateIr.at("/meta/name").asText());
+        assertEquals(1, stateIr.at("/code/procedures").size());
+        JsonNode manifest = json(output.resolve("manifest.json"));
+        assertEquals("1.0", manifest.path("schemaVersion").asText());
+        assertEquals("Shell", manifest.path("startup").asText());
+        assertEquals(2, manifest.at("/summary/forms").asInt());
+        assertEquals(1, manifest.at("/summary/modules").asInt());
+        assertEquals(1, manifest.at("/summary/classes").asInt());
+        assertEquals(4, manifest.path("recommendedMigrationOrder").size());
+        assertEquals("State.cls", manifest.at("/recommendedMigrationOrder/0/sourceFile").asText());
+        assertEquals("Tools.bas", manifest.at("/recommendedMigrationOrder/1/sourceFile").asText());
+        assertEquals("Main.frm", manifest.at("/recommendedMigrationOrder/3/sourceFile").asText());
+        assertEquals(3, manifest.path("transitions").size());
+        assertTrue(Files.isRegularFile(output.resolve("LLM_INDEX.md")));
+        String llmIndex = Files.readString(output.resolve("LLM_INDEX.md"));
+        assertTrue(llmIndex.contains("# LLM 移植ガイド: Demo <Test> & '${input}'"));
+        assertTrue(llmIndex.contains("[manifest.json](manifest.json)"));
+        assertTrue(llmIndex.contains("[transitions.md](transitions.md)"));
+        assertTrue(
+                llmIndex.contains(
+                        "[xaml/xaml_migration_report.md](xaml/xaml_migration_report.md)"));
+        assertTrue(llmIndex.contains("ir/Tools.ir.json"));
+        assertTrue(llmIndex.contains("ir/State.ir.json"));
+        assertTrue(llmIndex.contains("Widgets.ctl"));
+        Path outputRepeat = temp.resolve("out-repeat");
+        assertEquals(0, run(project, outputRepeat, "--encoding", "UTF-8").exitCode());
+        assertEquals(
+                Files.readString(output.resolve("manifest.json")),
+                Files.readString(outputRepeat.resolve("manifest.json")));
+        assertEquals(llmIndex, Files.readString(outputRepeat.resolve("LLM_INDEX.md")));
         assertEquals("Shell", report.at("/mdiRelationships/0/parent").asText());
         assertEquals("frmDetail", report.at("/mdiRelationships/0/children/0").asText());
         assertEquals(3, report.path("transitions").size(), report.toPrettyString());
@@ -140,6 +189,8 @@ class ProjectGeneratorTest {
                                 + "<a href=\"html/DETAIL%20view%20%23%E8%B3%BC%E8%B2%B7%2B.html\">frmDetail</a>"));
         assertTrue(index.contains(" → frmMissing（未解決） · Show · L4"));
         assertTrue(index.contains("<a href=\"xaml/xaml_migration_report.html\">WPF XAML 移植課題</a>"));
+        assertTrue(index.contains("<a href=\"manifest.json\">LLM マニフェスト</a>"));
+        assertTrue(index.contains("<a href=\"LLM_INDEX.md\">LLM 移植ガイド</a>"));
         String xaml = Files.readString(output.resolve("xaml/DETAIL view #購買+.xaml"));
         assertTrue(xaml.contains("PasswordBox"), xaml);
         assertTrue(xaml.contains("Canvas.Left=\"10"), xaml);
@@ -271,6 +322,8 @@ class ProjectGeneratorTest {
         Path htmlOnly = temp.resolve("html-only");
         assertEquals(0, run(form, htmlOnly, "--targets", "html-xp").exitCode());
         assertTrue(Files.isRegularFile(htmlOnly.resolve("assets/xp.css")));
+        assertTrue(Files.isRegularFile(htmlOnly.resolve("manifest.json")));
+        assertFalse(Files.exists(htmlOnly.resolve("LLM_INDEX.md")));
         assertFalse(Files.exists(htmlOnly.resolve("assets/viewer.js")));
         assertFalse(Files.exists(htmlOnly.resolve("assets/markdown-it.min.js")));
         assertFalse(Files.exists(htmlOnly.resolve("assets/mermaid.min.js")));

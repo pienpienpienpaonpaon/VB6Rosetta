@@ -68,6 +68,7 @@ final class ProjectGenerator {
         Map<String, String> aliases = aliases(units);
         var migrations = new ArrayList<XamlRenderer.MigrationNote>();
         var transitions = new ArrayList<ProjectReport.Transition>();
+        Map<String, CodeIr> codesByFile = new LinkedHashMap<>();
         Set<String> usedStems = new HashSet<>();
         Map<String, String> formPaths = formPaths(units);
         int fallbackCount = 0;
@@ -81,6 +82,7 @@ final class ProjectGenerator {
                             controlNames(unit.screen()),
                             aliases);
             fallbackCount += code.fallbackCount();
+            codesByFile.put(unit.reference().file(), code);
             results.add(
                     writeUnit(
                             project.name(),
@@ -115,9 +117,16 @@ final class ProjectGenerator {
         boolean hasHtml = options.targets().contains(Target.HTML);
         boolean hasXaml = options.targets().contains(Target.XAML);
         boolean hasLogic = options.targets().contains(Target.LOGIC);
+        boolean hasTransitionsMd = options.project() && (hasHtml || hasLogic);
+        out.println(LlmManifestWriter.writeManifest(options.output(), report, codesByFile));
+        if (options.project()) {
+            out.println(
+                    LlmManifestWriter.writeIndex(
+                            options.output(), report, codesByFile, hasTransitionsMd, hasXaml));
+        }
         ScreenRelationDiagram.DiagramBundle diagram =
                 options.project() ? ScreenRelationDiagram.build(report) : null;
-        if (options.project() && (hasHtml || hasLogic)) {
+        if (hasTransitionsMd) {
             Path transitionsMd = outputPath("transitions.md");
             Files.writeString(transitionsMd, ScreenRelationDiagram.renderMarkdown(report));
             out.println(transitionsMd);
@@ -215,10 +224,11 @@ final class ProjectGenerator {
                 null,
                 status,
                 null,
+                false,
+                0,
                 List.of(new CodeIr.Diagnostic(severity, reference.line(), message)),
                 List.of(),
-                Map.of(),
-                null);
+                Map.of());
     }
 
     private FileResult writeUnit(
@@ -299,6 +309,19 @@ final class ProjectGenerator {
                 }
             }
             code = parsed.code();
+        } else {
+            var moduleIr =
+                    new ModuleIr(
+                            new ModuleIr.Meta(
+                                    unit.reference().file(),
+                                    unit.reference().kind().name(),
+                                    unit.name(),
+                                    options.mode(),
+                                    code.codeParseEngine()),
+                            code);
+            String ir = "ir/" + stem + ".ir.json";
+            writeJson(ir, moduleIr);
+            artifacts.put("ir", ir);
         }
         if (hasLogic) {
             String logicFile = stem + "_logic.md";
@@ -333,6 +356,9 @@ final class ProjectGenerator {
                 unit.screen() != null && !unit.screen().form().caption().isBlank()
                         ? unit.screen().form().caption()
                         : null;
+        boolean hasMain =
+                code.procedures().stream()
+                        .anyMatch(procedure -> "main".equalsIgnoreCase(procedure.name()));
         return new FileResult(
                 unit.reference().file(),
                 unit.reference().kind().name(),
@@ -341,14 +367,17 @@ final class ProjectGenerator {
                 caption,
                 failed ? "error" : fallback ? "fallback" : "ok",
                 code.codeParseEngine(),
+                hasMain,
+                code.procedures().size(),
                 code.diagnostics(),
                 warnings,
-                Collections.unmodifiableMap(artifacts),
-                unit.screen() == null ? code : null);
+                Collections.unmodifiableMap(artifacts));
     }
 
     private static ProjectReport.Summary summarize(List<FileResult> files, int fallbackCount) {
         int forms = 0;
+        int modules = 0;
+        int classes = 0;
         int analyzed = 0;
         int errors = 0;
         int skipped = 0;
@@ -357,7 +386,12 @@ final class ProjectGenerator {
         int fallback = 0;
         for (FileResult file : files) {
             if (file.artifacts().containsKey("ir")) {
-                forms++;
+                switch (file.kind()) {
+                    case "FORM" -> forms++;
+                    case "MODULE" -> modules++;
+                    case "CLASS" -> classes++;
+                    default -> {}
+                }
             }
             if (file.codeParseEngine() != null) {
                 analyzed++;
@@ -386,7 +420,9 @@ final class ProjectGenerator {
                 ast,
                 astSuccessRate,
                 fallback,
-                fallbackCount);
+                fallbackCount,
+                modules,
+                classes);
     }
 
     private static Map<String, String> aliases(List<Unit> units) {

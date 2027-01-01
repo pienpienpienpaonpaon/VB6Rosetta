@@ -1,7 +1,9 @@
 package vb6rosetta;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 record ProjectReport(
         String input,
@@ -13,6 +15,12 @@ record ProjectReport(
         List<FileResult> files,
         List<MdiRelationship> mdiRelationships,
         List<Transition> transitions) {
+    ProjectReport {
+        files = List.copyOf(files);
+        mdiRelationships = List.copyOf(mdiRelationships);
+        transitions = List.copyOf(transitions);
+    }
+
     record Summary(
             int forms,
             int analyzedFiles,
@@ -22,7 +30,9 @@ record ProjectReport(
             int astSuccesses,
             Double astSuccessRate,
             int regexFallbackFiles,
-            int regexFallbackCount) {}
+            int regexFallbackCount,
+            int modules,
+            int classes) {}
 
     record FileResult(
             String sourceFile,
@@ -32,12 +42,23 @@ record ProjectReport(
             String caption,
             String status,
             String codeParseEngine,
+            boolean hasMain,
+            int procedureCount,
             List<CodeIr.Diagnostic> diagnostics,
             List<ScreenIr.Warning> warnings,
-            Map<String, String> artifacts,
-            CodeIr moduleCode) {}
+            Map<String, String> artifacts) {
+        FileResult {
+            diagnostics = List.copyOf(diagnostics);
+            warnings = List.copyOf(warnings);
+            artifacts = Collections.unmodifiableMap(new TreeMap<>(artifacts));
+        }
+    }
 
-    record MdiRelationship(String parent, List<String> children) {}
+    record MdiRelationship(String parent, List<String> children) {
+        MdiRelationship {
+            children = List.copyOf(children);
+        }
+    }
 
     record Transition(
             String sourceFile,

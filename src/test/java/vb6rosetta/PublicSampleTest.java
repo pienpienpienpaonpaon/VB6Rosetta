@@ -105,21 +105,37 @@ class PublicSampleTest {
                         "html-xp,wpf-xaml,logic-md");
         assertEquals(0, converted.code(), converted.error());
         JsonNode report = JSON.readTree(output.resolve("report.json").toFile());
+        JsonNode manifest = JSON.readTree(output.resolve("manifest.json").toFile());
+        assertFalse(report.toString().contains("moduleCode"));
         assertTrue(report.at("/summary/forms").asInt() >= 2);
         assertEquals(0, report.at("/summary/failedFiles").asInt());
         assertTrue(Files.isRegularFile(output.resolve("index.html")));
         assertTrue(Files.isRegularFile(output.resolve("transitions.md")));
+        assertTrue(Files.isRegularFile(output.resolve("LLM_INDEX.md")));
         assertTrue(Files.isRegularFile(output.resolve("xaml/xaml_migration_report.md")));
         if ("SKSVB6".equals(id)) {
             assertEquals("Sub Main", report.path("startup").asText());
             assertEquals("frmMain", report.at("/mdiRelationships/0/parent").asText());
             assertFalse(report.at("/mdiRelationships/0/children").isEmpty());
-            assertTrue(report.toString().toLowerCase(Locale.ROOT).contains("adodb"));
+            assertTrue(
+                    manifest.path("externalDependencies")
+                            .toString()
+                            .toLowerCase(Locale.ROOT)
+                            .contains("adodb"));
+            JsonNode connectionIr =
+                    JSON.readTree(output.resolve("ir/modConnection.ir.json").toFile());
+            assertTrue(connectionIr.toString().toLowerCase(Locale.ROOT).contains("adodb"));
         }
         if ("TailwindTraders-PointOfSale".equals(id)) {
             assertEquals("Sub Main", report.path("startup").asText());
             assertTrue(
-                    report.toString().toLowerCase(Locale.ROOT).contains("msxml2.serverxmlhttp60"));
+                    manifest.path("externalDependencies")
+                            .toString()
+                            .toLowerCase(Locale.ROOT)
+                            .contains("msxml2.serverxmlhttp60"));
+            JsonNode mainIr = JSON.readTree(output.resolve("ir/Main.ir.json").toFile());
+            assertTrue(
+                    mainIr.toString().toLowerCase(Locale.ROOT).contains("msxml2.serverxmlhttp60"));
             assertTrue(
                     report.path("transitions")
                             .valueStream()
