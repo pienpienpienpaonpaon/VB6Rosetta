@@ -334,6 +334,56 @@ class CodeAnalyzerTest {
         assertTrue(LogicRenderer.render(hybrid, lines, 10, false).contains("解析診断"));
     }
 
+    @Test
+    void includesModuleHeaderDeclarationsAndProcedureLessClassesOnlyWhenRequested() {
+        List<String> withHeader =
+                List.of(
+                        "Attribute VB_Name = \"modHeader\"",
+                        "Option Explicit",
+                        "' モジュールヘッダーコメント",
+                        "Private Const VERSION As String = \"1.0\"",
+                        "Private Sub Helper()",
+                        "    MsgBox VERSION",
+                        "End Sub");
+        CodeIr headerCode =
+                CodeAnalyzer.analyze("modHeader.bas", withHeader, 5, "strict", Set.of(), Map.of());
+        String withoutSource = LogicRenderer.render(headerCode, withHeader, 5, false);
+        String withSource = LogicRenderer.render(headerCode, withHeader, 5, true);
+        assertFalse(withoutSource.contains("~~~vb"));
+        assertFalse(withoutSource.contains("モジュールヘッダーコメント"));
+        int headerSection = withSource.indexOf("## モジュール変数・定数・API 宣言");
+        int eventSection = withSource.indexOf("## 画面遷移・外部依存");
+        String declSection = withSource.substring(headerSection, eventSection);
+        assertTrue(declSection.contains("~~~vb"));
+        assertTrue(declSection.contains("7  ' モジュールヘッダーコメント"));
+        assertTrue(declSection.contains("8  Private Const VERSION As String = \"1.0\""));
+        assertFalse(declSection.contains("9  Private Sub Helper()"));
+
+        List<String> blankHeader = List.of("", "   ", "Private Sub Only()", "End Sub");
+        CodeIr blankCode =
+                CodeAnalyzer.analyze("Blank.bas", blankHeader, 1, "strict", Set.of(), Map.of());
+        String blankMd = LogicRenderer.render(blankCode, blankHeader, 1, true);
+        int blankDeclStart = blankMd.indexOf("## モジュール変数・定数・API 宣言");
+        int blankDeclEnd = blankMd.indexOf("## 画面遷移・外部依存");
+        assertFalse(blankMd.substring(blankDeclStart, blankDeclEnd).contains("~~~vb"));
+
+        List<String> dtoLines =
+                List.of(
+                        "Attribute VB_Name = \"Payment\"",
+                        "' DTO 説明コメント",
+                        "Public Id As Long",
+                        "Public Total As Currency");
+        CodeIr dtoCode =
+                CodeAnalyzer.analyze("Payment.cls", dtoLines, 1, "strict", Set.of(), Map.of());
+        assertTrue(dtoCode.procedures().isEmpty());
+        assertFalse(LogicRenderer.render(dtoCode, dtoLines, 1, false).contains("~~~vb"));
+        String dtoWithSource = LogicRenderer.render(dtoCode, dtoLines, 1, true);
+        assertTrue(dtoWithSource.contains("~~~vb"));
+        assertTrue(dtoWithSource.contains("2  ' DTO 説明コメント"));
+        assertTrue(dtoWithSource.contains("3  Public Id As Long"));
+        assertTrue(dtoWithSource.contains("4  Public Total As Currency"));
+    }
+
     private static void verifyFinding(
             CodeIr code,
             Fixture fixture,

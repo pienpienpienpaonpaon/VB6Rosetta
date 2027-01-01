@@ -14,11 +14,36 @@ record ProjectReport(
         Summary summary,
         List<FileResult> files,
         List<MdiRelationship> mdiRelationships,
-        List<Transition> transitions) {
+        List<Transition> transitions,
+        List<ProjectInput.Dependency> dependencies) {
     ProjectReport {
         files = List.copyOf(files);
         mdiRelationships = List.copyOf(mdiRelationships);
         transitions = List.copyOf(transitions);
+        dependencies = List.copyOf(dependencies);
+    }
+
+    ProjectReport(
+            String input,
+            String projectName,
+            String startup,
+            String mode,
+            String encoding,
+            Summary summary,
+            List<FileResult> files,
+            List<MdiRelationship> mdiRelationships,
+            List<Transition> transitions) {
+        this(
+                input,
+                projectName,
+                startup,
+                mode,
+                encoding,
+                summary,
+                files,
+                mdiRelationships,
+                transitions,
+                List.of());
     }
 
     record Summary(

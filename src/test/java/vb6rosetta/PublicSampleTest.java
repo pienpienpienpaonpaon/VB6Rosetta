@@ -13,6 +13,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -140,6 +141,13 @@ class PublicSampleTest {
                     report.path("transitions")
                             .valueStream()
                             .anyMatch(item -> item.path("resolved").asBoolean()));
+            String reportDeps = report.path("dependencies").toString().toLowerCase(Locale.ROOT);
+            String manifestDeps =
+                    manifest.path("projectDependencies").toString().toLowerCase(Locale.ROOT);
+            for (String expected : List.of("msado28.tlb", "msxml6.dll", "msflxgrd.ocx")) {
+                assertTrue(reportDeps.contains(expected), reportDeps);
+                assertTrue(manifestDeps.contains(expected), manifestDeps);
+            }
         }
     }
 

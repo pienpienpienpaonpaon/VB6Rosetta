@@ -43,13 +43,15 @@ final class LlmManifestWriter {
             List<FileEntry> files,
             List<TransitionEntry> transitions,
             List<MdiRelationship> mdiRelationships,
-            List<ExternalDependency> externalDependencies) {
+            List<ExternalDependency> externalDependencies,
+            List<ProjectInput.Dependency> projectDependencies) {
         Manifest {
             recommendedMigrationOrder = List.copyOf(recommendedMigrationOrder);
             files = List.copyOf(files);
             transitions = List.copyOf(transitions);
             mdiRelationships = List.copyOf(mdiRelationships);
             externalDependencies = List.copyOf(externalDependencies);
+            projectDependencies = List.copyOf(projectDependencies);
         }
     }
 
@@ -133,7 +135,8 @@ final class LlmManifestWriter {
                 files,
                 transitions,
                 report.mdiRelationships(),
-                dependencies);
+                dependencies,
+                report.dependencies());
     }
 
     static String renderMarkdown(
@@ -219,8 +222,16 @@ final class LlmManifestWriter {
         if (manifest.files().isEmpty()) {
             out.append("対象ファイルはありません。\n");
         } else {
-            out.append("| VB_Name | 元ファイル | 種別 | 状態 | IR | XAML | ロジック |\n");
-            out.append("| --- | --- | --- | --- | --- | --- | --- |\n");
+            boolean hasSource =
+                    manifest.files().stream()
+                            .anyMatch(file -> file.artifacts().containsKey("source"));
+            if (hasSource) {
+                out.append("| VB_Name | 元ファイル | 種別 | 状態 | IR | XAML | ロジック | ソース |\n");
+                out.append("| --- | --- | --- | --- | --- | --- | --- | --- |\n");
+            } else {
+                out.append("| VB_Name | 元ファイル | 種別 | 状態 | IR | XAML | ロジック |\n");
+                out.append("| --- | --- | --- | --- | --- | --- | --- |\n");
+            }
             for (FileEntry file : manifest.files()) {
                 Map<String, String> artifacts = file.artifacts();
                 out.append("| ")
@@ -236,7 +247,43 @@ final class LlmManifestWriter {
                         .append(" | ")
                         .append(artifactLink(artifacts.get("xaml")))
                         .append(" | ")
-                        .append(artifactLink(artifacts.get("logic")))
+                        .append(artifactLink(artifacts.get("logic")));
+                if (hasSource) {
+                    out.append(" | ").append(artifactLink(artifacts.get("source")));
+                }
+                out.append(" |\n");
+            }
+        }
+
+        if (!manifest.projectDependencies().isEmpty()) {
+            out.append("\n## プロジェクト参照（COM / ActiveX）\n\n");
+            out.append("| 種別 | ライブラリ | バージョン | 説明 | WPF / .NET 置換候補 |\n");
+            out.append("| --- | --- | --- | --- | --- |\n");
+            for (ProjectInput.Dependency dep : manifest.projectDependencies()) {
+                String library =
+                        dep.library() != null && !dep.library().isBlank()
+                                ? inlineCodeTableCell(dep.library())
+                                : (dep.raw() != null && !dep.raw().isBlank()
+                                        ? inlineCodeTableCell(dep.raw())
+                                        : "-");
+                String version =
+                        dep.version() == null || dep.version().isBlank()
+                                ? "-"
+                                : tableCell(dep.version());
+                String description =
+                        dep.description() == null || dep.description().isBlank()
+                                ? "-"
+                                : tableCell(dep.description());
+                out.append("| ")
+                        .append(tableCell(dep.kind()))
+                        .append(" | ")
+                        .append(library)
+                        .append(" | ")
+                        .append(version)
+                        .append(" | ")
+                        .append(description)
+                        .append(" | ")
+                        .append(tableCell(replacementHint(dep)))
                         .append(" |\n");
             }
         }
@@ -481,6 +528,30 @@ final class LlmManifestWriter {
 
     private static String normalizeField(String value) {
         return value == null ? "" : value.strip();
+    }
+
+    private static String replacementHint(ProjectInput.Dependency dependency) {
+        String key =
+                (dependency.library() == null ? "" : dependency.library()).toLowerCase(Locale.ROOT);
+        if (key.contains("msado") || key.contains("adodb")) {
+            return "Microsoft.Data.SqlClient / EF Core";
+        }
+        if (key.contains("msxml")) {
+            return "HttpClient + System.Xml.Linq";
+        }
+        if (key.contains("scrrun")) {
+            return "System.IO";
+        }
+        if (key.contains("msflxgrd") || key.contains("mshflxgrd")) {
+            return "WPF DataGrid";
+        }
+        if (key.contains("tabctl32")) {
+            return "WPF TabControl";
+        }
+        if (key.contains("mscomctl")) {
+            return "WPF ToolBar/StatusBar/TreeView/ListView";
+        }
+        return "-";
     }
 
     private static String categoryLabel(String category) {

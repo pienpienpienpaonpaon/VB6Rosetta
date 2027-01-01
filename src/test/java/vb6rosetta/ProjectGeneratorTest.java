@@ -440,6 +440,112 @@ class ProjectGeneratorTest {
     }
 
     @Test
+    void exportsNormalizedUtf8SourcesAndParsesVbpDependencies() throws IOException {
+        Path input = Files.createDirectory(temp.resolve("dep-input"));
+        Charset cp932 = Charset.forName("windows-31j");
+        String frmText =
+                "VERSION 5.00\r\n"
+                        + "Begin VB.Form frmSales\r\n"
+                        + "   Caption = \"売上\"\r\n"
+                        + "End\r\n"
+                        + "Attribute VB_Name = \"frmSales\"\r\n"
+                        + "Private Sub Form_Load()\r\n"
+                        + "End Sub\r\n";
+        String basText =
+                "Attribute VB_Name = \"Main\"\r\n"
+                        + "Public Sub Main()\r\n"
+                        + "    frmSales.Show\r\n"
+                        + "End Sub\r\n";
+        String clsText =
+                "Attribute VB_Name = \"Payment\"\r\n"
+                        + "' DTO コメント\r\n"
+                        + "Public Amount As Currency\r\n";
+        Files.writeString(input.resolve("frmSales.frm"), frmText, cp932);
+        Files.writeString(input.resolve("Main.bas"), basText, cp932);
+        Files.writeString(input.resolve("Payment.cls"), clsText, cp932);
+        Path project =
+                Files.writeString(
+                        input.resolve("Sales.vbp"),
+                        """
+                Type=Exe
+                Name="SalesApp"
+                Startup="Sub Main"
+                Reference=*\\G{2A75196C-D9EB-4129-B803-931327F72D5C}#2.8#0#C:\\Program Files (x86)\\Common Files\\System\\ado\\msado28.tlb#Microsoft ActiveX Data Objects 2.8 Library
+                Reference=*\\G{F5078F18-C551-11D3-89B9-0000F81FE221}#6.0#0#C:/Windows/SysWOW64/msxml6.dll#Microsoft XML, v6.0
+                Reference=*\\G{11111111-1111-1111-1111-111111111111}#1.0#0##Fallback Description Only
+                Reference=*\\G{22222222-2222-2222-2222-222222222222}#1.0#0#   #
+                Reference=malformed-reference-line
+                Object={5E9E78A0-531B-11CF-91F6-C2863C385E30}#1.0#0; MSFLXGRD.OCX
+                Object=malformed-object-line
+                Form=frmSales.frm
+                Module=Main; Main.bas
+                Class=Payment; Payment.cls
+                """,
+                        cp932);
+
+        Path output = temp.resolve("dep-out");
+        Run run =
+                run(project, output, "--encoding", "cp932", "--export-source", "--include-source");
+        assertEquals(0, run.exitCode(), run.errors());
+
+        for (String rel : List.of("source/frmSales.frm", "source/Main.bas", "source/Payment.cls")) {
+            Path exported = output.resolve(rel);
+            assertTrue(Files.isRegularFile(exported), rel);
+            String text = Files.readString(exported, StandardCharsets.UTF_8);
+            assertFalse(text.contains("\r"), rel);
+            assertTrue(text.endsWith("\n"), rel);
+        }
+        assertEquals(
+                frmText.replace("\r\n", "\n"),
+                Files.readString(output.resolve("source/frmSales.frm"), StandardCharsets.UTF_8));
+        assertTrue(
+                Files.readString(output.resolve("logic/Payment_logic.md"))
+                        .contains("Public Amount As Currency"));
+
+        JsonNode report = json(output.resolve("report.json"));
+        JsonNode deps = report.path("dependencies");
+        assertEquals(7, deps.size());
+        assertEquals("Reference", deps.get(0).path("kind").asText());
+        assertEquals("msado28.tlb", deps.get(0).path("library").asText());
+        assertEquals("2.8", deps.get(0).path("version").asText());
+        assertEquals("msxml6.dll", deps.get(1).path("library").asText());
+        assertEquals("Fallback Description Only", deps.get(2).path("library").asText());
+        assertTrue(deps.get(2).path("path").isNull());
+        assertTrue(deps.get(3).path("library").isNull());
+        assertTrue(deps.get(4).path("library").isNull());
+        assertEquals("Reference=malformed-reference-line", deps.get(4).path("raw").asText());
+        assertEquals("Object", deps.get(5).path("kind").asText());
+        assertEquals("MSFLXGRD.OCX", deps.get(5).path("library").asText());
+        assertTrue(deps.get(5).path("path").isNull());
+        assertTrue(deps.get(6).path("library").isNull());
+        assertEquals("Object=malformed-object-line", deps.get(6).path("raw").asText());
+
+        JsonNode manifest = json(output.resolve("manifest.json"));
+        assertEquals(7, manifest.path("projectDependencies").size());
+        assertTrue(manifest.at("/projectDependencies/4/guid").isMissingNode());
+        assertEquals(
+                "source/frmSales.frm",
+                report.path("files")
+                        .valueStream()
+                        .filter(file -> "frmSales.frm".equals(file.path("sourceFile").asText()))
+                        .findFirst()
+                        .orElseThrow()
+                        .at("/artifacts/source")
+                        .asText());
+
+        String index = Files.readString(output.resolve("LLM_INDEX.md"));
+        assertTrue(index.contains("| ソース |"));
+        assertTrue(index.contains("[source/frmSales.frm](source/frmSales.frm)"));
+        assertTrue(index.contains("[source/Main.bas](source/Main.bas)"));
+        assertTrue(index.contains("[source/Payment.cls](source/Payment.cls)"));
+        assertTrue(index.contains("## プロジェクト参照（COM / ActiveX）"));
+        assertTrue(index.contains("Microsoft.Data.SqlClient / EF Core"));
+        assertTrue(index.contains("HttpClient + System.Xml.Linq"));
+        assertTrue(index.contains("WPF DataGrid"));
+        assertTrue(index.contains("Reference=malformed-reference-line"));
+    }
+
+    @Test
     void rejectsInvalidModeAndTargetCombinationsBeforeReadingInputs() {
         Path input = temp.resolve("missing.vbp");
         Path output = temp.resolve("out");
@@ -447,6 +553,7 @@ class ProjectGeneratorTest {
         assertEquals(2, run(input, output, "--targets", "html-xp,").exitCode());
         assertEquals(2, run(input, output, "--targets", "html-xp,html-xp").exitCode());
         assertEquals(2, run(input, output, "--include-source", "--include-source").exitCode());
+        assertEquals(2, run(input, output, "--export-source", "--export-source").exitCode());
         assertEquals(2, run(input, output, "--mode").exitCode());
         assertEquals(1, run(input, output).exitCode());
         assertFalse(Files.exists(output));

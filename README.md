@@ -59,9 +59,10 @@ docker run --rm --network none `
 | `--encoding` | `cp932`（既定）、`utf-8`、`windows-1252`、`gbk` |
 | `--mode` | `hybrid`（既定）は AST で解析し、構文エラー時に正規表現で補完。`strict` は AST の診断を記録。`regex` は正規表現で抽出。 |
 | `--targets` | `html-xp,wpf-xaml,logic-md` の中からカンマ区切りで指定。単体フォームの既定は `html-xp`、プロジェクトの既定は 3 種類。 |
-| `--include-source` | ロジック Markdown に元コードを掲載。既定は元行番号を記載。 |
+| `--include-source` | ロジック Markdown にモジュールヘッダー・宣言部（プロシージャを含まない `.cls`/`.bas` を含む）と各プロシージャの元コードを掲載。既定は元行番号を記載。 |
+| `--export-source` | 入力ソースを UTF-8・LF に正規化して `source/<stem><元拡張子>` へ出力し、`report.json` / `manifest.json` / `LLM_INDEX.md` にリンクを記録（単体 `.frm` と `.vbp` の両方に対応）。 |
 
-画面定義を読めたフォームはすべて IR を生成します。プロジェクトで `html-xp` を指定すると `index.html` から画面や遷移、Mermaid による画面遷移・関係図（起動起点・MDI 親子グルーピング・モジュール起点・フィルタ切替・ズーム・Mermaid コピー・SVG 保存・ノードクリック遷移）を確認でき、各 HTML ページ上部固定のパンくずリストと関連リンクから `index.html` や画面遷移図へ 1 クリックで戻れます。`html-xp` または `logic-md` を指定すると、Mermaid 図と遷移一覧テーブルを含む `transitions.md` も出力ルートへ生成します。一部の参照先が読めない場合も解析できたファイルの生成を続け、失敗を `report.json` に記録して終了コード 1 を返します。プロジェクトのディレクトリ外を指す参照はエラーとして記録します。
+画面定義を読めたフォームはすべて IR を生成します。プロジェクトの `.vbp` に含まれる `Reference=` / `Object=` 参照も `report.json`（`dependencies`）、`manifest.json`（`projectDependencies`）、`LLM_INDEX.md`（置換候補付きの参照テーブル）へ出力します。プロジェクトで `html-xp` を指定すると `index.html` から画面や遷移、Mermaid による画面遷移・関係図（起動起点・MDI 親子グルーピング・モジュール起点・フィルタ切替・ズーム・Mermaid コピー・SVG 保存・ノードクリック遷移）を確認でき、各 HTML ページ上部固定のパンくずリストと関連リンクから `index.html` や画面遷移図へ 1 クリックで戻れます。`html-xp` または `logic-md` を指定すると、Mermaid 図と遷移一覧テーブルを含む `transitions.md` も出力ルートへ生成します。一部の参照先が読めない場合も解析できたファイルの生成を続け、失敗を `report.json` に記録して終了コード 1 を返します。プロジェクトのディレクトリ外を指す参照はエラーとして記録します。
 
 ## VB6 サンプルの回帰テスト
 

@@ -152,6 +152,44 @@ class Vb6RosettaTest {
         assertEquals(2, run("--input", "screen.frm", "--output", "out", "--targets", "pdf").code());
         assertEquals(
                 2, run("--input", "screen.frm", "--output", "out", "--encoding", "ascii").code());
+        assertEquals(
+                2,
+                run(
+                                "--input",
+                                "screen.frm",
+                                "--output",
+                                "out",
+                                "--export-source",
+                                "--export-source")
+                        .code());
+    }
+
+    @Test
+    void exportsNormalizedUtf8SourceForSingleForm() throws IOException {
+        String fixture = fixture();
+        Path input = temp.resolve("単体.frm");
+        byte[] original =
+                fixture.replace("\r\n", "\n")
+                        .replace("\n", "\r\n")
+                        .getBytes(Charset.forName("windows-31j"));
+        Files.write(input, original);
+        Path output = temp.resolve("single-export");
+        Result result =
+                run("--input", input.toString(), "--output", output.toString(), "--export-source");
+        assertEquals(0, result.code(), result.error());
+
+        Path exported = output.resolve("source/単体.frm");
+        assertTrue(Files.isRegularFile(exported));
+        String content = Files.readString(exported, StandardCharsets.UTF_8);
+        assertFalse(content.contains("\r"));
+        assertTrue(content.endsWith("\n"));
+        assertEquals(fixture.lines().toList(), content.lines().toList());
+        assertArrayEquals(original, Files.readAllBytes(input));
+
+        JsonNode report = JSON.readTree(output.resolve("report.json").toFile());
+        assertEquals("source/単体.frm", report.at("/files/0/artifacts/source").asText());
+        JsonNode manifest = JSON.readTree(output.resolve("manifest.json").toFile());
+        assertEquals("source/単体.frm", manifest.at("/files/0/artifacts/source").asText());
     }
 
     @Test

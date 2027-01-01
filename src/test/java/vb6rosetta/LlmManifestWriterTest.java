@@ -321,6 +321,98 @@ class LlmManifestWriterTest {
         assertEquals("``", LlmManifestWriter.inlineCode(null));
     }
 
+    @Test
+    void rendersProjectDependenciesWithReplacementHintsAndOptionalSourceColumn() {
+        FileResult withSource =
+                new FileResult(
+                        "frmMain.frm",
+                        "FORM",
+                        1,
+                        "frmMain",
+                        "Main",
+                        "ok",
+                        "proleap-ast",
+                        false,
+                        1,
+                        List.of(),
+                        List.of(),
+                        Map.of("ir", "ir/frmMain.ir.json", "source", "source/frmMain.frm"));
+        List<ProjectInput.Dependency> deps =
+                List.of(
+                        new ProjectInput.Dependency(
+                                "Reference",
+                                "{1}",
+                                "2.8",
+                                "msado28.tlb",
+                                "C:\\msado28.tlb",
+                                "ADO",
+                                "r1",
+                                1),
+                        new ProjectInput.Dependency(
+                                "Reference",
+                                "{2}",
+                                "6.0",
+                                "msxml6.dll",
+                                "C:\\msxml6.dll",
+                                "XML",
+                                "r2",
+                                2),
+                        new ProjectInput.Dependency(
+                                "Reference",
+                                "{3}",
+                                "1.0",
+                                "scrrun.dll",
+                                "C:\\scrrun.dll",
+                                "SCR",
+                                "r3",
+                                3),
+                        new ProjectInput.Dependency(
+                                "Object", "{4}", "1.0", "MSFLXGRD.OCX", null, null, "o1", 4),
+                        new ProjectInput.Dependency(
+                                "Object", "{5}", "1.0", "TABCTL32.OCX", null, null, "o2", 5),
+                        new ProjectInput.Dependency(
+                                "Object", "{6}", "1.0", "MSCOMCTL.OCX", null, null, "o3", 6),
+                        new ProjectInput.Dependency(
+                                "Reference",
+                                "{7}",
+                                "1.0",
+                                "custom.dll",
+                                "C:\\custom.dll",
+                                "Custom",
+                                "r4",
+                                7),
+                        new ProjectInput.Dependency(
+                                "Reference", null, null, null, null, null, "Reference=bad", 8),
+                        new ProjectInput.Dependency("Object", null, " ", null, null, " ", "", 9));
+        ProjectReport report =
+                new ProjectReport(
+                        "Hints.vbp",
+                        "Hints",
+                        null,
+                        "hybrid",
+                        "UTF-8",
+                        new Summary(1, 1, 0, 0, 1, 1, 1.0, 0, 0, 0, 0),
+                        List.of(withSource),
+                        List.of(),
+                        List.of(),
+                        deps);
+        Manifest manifest = LlmManifestWriter.build(report, Map.of());
+        assertEquals(9, manifest.projectDependencies().size());
+        String md = LlmManifestWriter.renderMarkdown(manifest, report, false, false);
+        assertTrue(md.contains("| VB_Name | 元ファイル | 種別 | 状態 | IR | XAML | ロジック | ソース |"));
+        assertTrue(md.contains("[source/frmMain.frm](source/frmMain.frm)"));
+        assertTrue(md.contains("## プロジェクト参照（COM / ActiveX）"));
+        assertTrue(md.contains("Microsoft.Data.SqlClient / EF Core"));
+        assertTrue(md.contains("HttpClient + System.Xml.Linq"));
+        assertTrue(md.contains("System.IO"));
+        assertTrue(md.contains("WPF DataGrid"));
+        assertTrue(md.contains("WPF TabControl"));
+        assertTrue(md.contains("WPF ToolBar/StatusBar/TreeView/ListView"));
+        assertTrue(md.contains("`custom.dll`"));
+        assertTrue(md.contains("`Reference=bad`"));
+        assertTrue(md.contains("| Object | - | - | - | - |"));
+    }
+
     private static FileResult file(
             String sourceFile,
             String kind,

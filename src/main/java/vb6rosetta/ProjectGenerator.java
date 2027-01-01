@@ -3,6 +3,7 @@ package vb6rosetta;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -112,7 +113,8 @@ final class ProjectGenerator {
                         summary,
                         List.copyOf(results),
                         mdiRelationships(units),
-                        List.copyOf(transitions));
+                        List.copyOf(transitions),
+                        project.dependencies());
         writeJson("report.json", report);
         boolean hasHtml = options.targets().contains(Target.HTML);
         boolean hasXaml = options.targets().contains(Target.XAML);
@@ -194,6 +196,7 @@ final class ProjectGenerator {
                                     reference,
                                     parsed.screen().form().name(),
                                     parsed.screen(),
+                                    lines,
                                     lines.subList(firstLine - 1, lines.size()),
                                     firstLine));
                 } else {
@@ -201,7 +204,7 @@ final class ProjectGenerator {
                             reference.name().isBlank()
                                     ? ProjectInput.stem(ProjectInput.filename(source))
                                     : reference.name();
-                    units.add(new Unit(reference, name, null, lines, 1));
+                    units.add(new Unit(reference, name, null, lines, lines, 1));
                 }
             } catch (IOException | IllegalArgumentException error) {
                 if (!options.project()) {
@@ -253,6 +256,16 @@ final class ProjectGenerator {
         }
 
         Map<String, String> artifacts = new LinkedHashMap<>();
+        if (options.exportSource()) {
+            String originalName = ProjectInput.filename(Path.of(unit.reference().file()));
+            String source = "source/" + stem + extension(originalName);
+            Path sourcePath = outputPath(source);
+            String content =
+                    unit.rawLines().isEmpty() ? "" : String.join("\n", unit.rawLines()) + "\n";
+            Files.writeString(sourcePath, content, StandardCharsets.UTF_8);
+            artifacts.put("source", source);
+            out.println(sourcePath);
+        }
         List<ScreenIr.Warning> warnings = List.of();
         boolean hasHtml = options.targets().contains(Target.HTML);
         boolean hasXaml = options.targets().contains(Target.XAML);
@@ -667,6 +680,16 @@ final class ProjectGenerator {
         }
     }
 
+    private static String extension(String filename) {
+        int period = filename.lastIndexOf('.');
+        return period > 0 ? filename.substring(period) : "";
+    }
+
     private record Unit(
-            Reference reference, String name, ScreenIr screen, List<String> code, int firstLine) {}
+            Reference reference,
+            String name,
+            ScreenIr screen,
+            List<String> rawLines,
+            List<String> code,
+            int firstLine) {}
 }

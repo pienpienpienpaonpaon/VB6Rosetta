@@ -10,8 +10,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class ProjectInput {
+    private static final Pattern REFERENCE_PATTERN =
+            Pattern.compile("^\\*\\\\G(\\{[^}]+\\})#([^#]*)#([^#]*)#([^#]*)#(.*)$");
+    private static final Pattern OBJECT_PATTERN =
+            Pattern.compile("^(\\{[^}]+\\})#([^#]*)#([^;]*);\\s*(.+)$");
+
     enum Kind {
         FORM(".frm"),
         MODULE(".bas"),
@@ -31,13 +38,37 @@ final class ProjectInput {
         }
     }
 
-    record Project(String name, String startup, List<Reference> references) {}
+    record Dependency(
+            String kind,
+            String guid,
+            String version,
+            String library,
+            String path,
+            String description,
+            String raw,
+            int line) {}
+
+    record Project(
+            String name,
+            String startup,
+            List<Reference> references,
+            List<Dependency> dependencies) {
+        Project {
+            references = List.copyOf(references);
+            dependencies = List.copyOf(dependencies);
+        }
+
+        Project(String name, String startup, List<Reference> references) {
+            this(name, startup, references, List.of());
+        }
+    }
 
     static Project readProject(Path input, Charset encoding) throws IOException {
         List<String> lines = read(input, encoding);
         String name = stem(filename(input));
         String startup = null;
         List<Reference> references = new ArrayList<>();
+        List<Dependency> dependencies = new ArrayList<>();
         for (int offset = 0; offset < lines.size(); offset++) {
             String line = lines.get(offset);
             int equals = line.indexOf('=');
@@ -45,7 +76,8 @@ final class ProjectInput {
                 continue;
             }
             String property = key(line.substring(0, equals).strip());
-            String value = unquote(line.substring(equals + 1).strip());
+            String rawValue = line.substring(equals + 1).strip();
+            String value = unquote(rawValue);
             if ("name".equals(property) && !value.isBlank()) {
                 name = value;
             }
@@ -53,6 +85,14 @@ final class ProjectInput {
                     && !value.isBlank()
                     && !"(none)".equalsIgnoreCase(value)) {
                 startup = value;
+            }
+            if ("reference".equals(property)) {
+                dependencies.add(parseReferenceDependency(rawValue, line, offset + 1));
+                continue;
+            }
+            if ("object".equals(property)) {
+                dependencies.add(parseObjectDependency(rawValue, line, offset + 1));
+                continue;
             }
             Kind kind =
                     switch (property) {
@@ -74,7 +114,50 @@ final class ProjectInput {
                 references.add(new Reference(kind, alias, file, offset + 1));
             }
         }
-        return new Project(name, startup, List.copyOf(references));
+        return new Project(name, startup, references, dependencies);
+    }
+
+    private static Dependency parseReferenceDependency(String value, String raw, int line) {
+        Matcher matcher = REFERENCE_PATTERN.matcher(value);
+        if (!matcher.matches()) {
+            return new Dependency("Reference", null, null, null, null, null, raw, line);
+        }
+        String guid = matcher.group(1);
+        String version = nullIfBlank(matcher.group(2));
+        String path = nullIfBlank(matcher.group(4));
+        String description = nullIfBlank(matcher.group(5));
+        String library = libraryName(path, description);
+        return new Dependency("Reference", guid, version, library, path, description, raw, line);
+    }
+
+    private static Dependency parseObjectDependency(String value, String raw, int line) {
+        Matcher matcher = OBJECT_PATTERN.matcher(value);
+        if (!matcher.matches()) {
+            return new Dependency("Object", null, null, null, null, null, raw, line);
+        }
+        String guid = matcher.group(1);
+        String version = nullIfBlank(matcher.group(2));
+        String library = nullIfBlank(unquote(matcher.group(4).strip()));
+        return new Dependency("Object", guid, version, library, null, null, raw, line);
+    }
+
+    private static String libraryName(String path, String description) {
+        if (path != null) {
+            int slash = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
+            String file = slash >= 0 ? path.substring(slash + 1) : path;
+            if (!file.isBlank()) {
+                return file.strip();
+            }
+        }
+        return description;
+    }
+
+    private static String nullIfBlank(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.strip();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     static List<String> read(Path input, Charset encoding) throws IOException {

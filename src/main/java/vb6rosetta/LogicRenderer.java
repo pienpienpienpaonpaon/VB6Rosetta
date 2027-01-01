@@ -41,6 +41,9 @@ final class LogicRenderer {
                 code.findings().stream()
                         .filter(item -> DECLARATIONS.contains(item.kind()))
                         .toList());
+        if (includeSource) {
+            headerSource(output, code, codeLines, firstLine);
+        }
 
         section(output, "画面遷移・外部依存");
         transitions(output, code.transitions());
@@ -224,12 +227,50 @@ final class LogicRenderer {
         }
     }
 
+    private static void headerSource(
+            StringBuilder output, CodeIr code, List<String> lines, int firstLine) {
+        int end;
+        if (code.procedures().isEmpty()) {
+            end = lines.size();
+        } else {
+            int firstProcedureLine =
+                    code.procedures().stream()
+                            .mapToInt(CodeIr.Procedure::lineStart)
+                            .min()
+                            .orElse(firstLine);
+            end = Math.min(lines.size(), firstProcedureLine - firstLine);
+        }
+        sourceRange(output, lines, firstLine, 0, end, true);
+    }
+
     private static void source(
             StringBuilder output, CodeIr.Procedure procedure, List<String> lines, int firstLine) {
         int start = Math.max(0, procedure.lineStart() - firstLine);
         int end = Math.min(lines.size(), procedure.lineEnd() - firstLine + 1);
+        sourceRange(output, lines, firstLine, start, end, false);
+    }
+
+    private static void sourceRange(
+            StringBuilder output,
+            List<String> lines,
+            int firstLine,
+            int start,
+            int end,
+            boolean skipBlankOnly) {
         if (start >= end) {
             return;
+        }
+        if (skipBlankOnly) {
+            boolean hasContent = false;
+            for (int index = start; index < end; index++) {
+                if (!lines.get(index).isBlank()) {
+                    hasContent = true;
+                    break;
+                }
+            }
+            if (!hasContent) {
+                return;
+            }
         }
         output.append("\n~~~vb\n");
         for (int index = start; index < end; index++) {
