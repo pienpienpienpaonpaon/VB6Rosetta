@@ -64,6 +64,7 @@ final class ProjectIndex {
         diagramPayload.put("variants", diagram.variants());
         diagramPayload.put("nodeLinks", diagram.nodeLinks());
         diagramPayload.put("nodeLabels", diagram.nodeLabels());
+        diagramPayload.put("unresolvedNodes", diagram.unresolvedNodes());
         model.put("diagramJson", JSON.writeValueAsString(diagramPayload));
         model.put(
                 "summary",

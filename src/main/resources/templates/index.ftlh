@@ -64,8 +64,9 @@
 <button type="button" id="diagram-download-svg-btn" class="diagram-btn">SVG 保存</button>
 </div>
 </div>
-<p class="diagram-hint">青: 起動起点 / 白枠: フォーム / 太枠青: MDI 親 / 灰二重枠: モジュール / 破線橙: 未解決先（画面ノードをクリックすると設計書へ移動します）</p>
+<p class="diagram-hint">青: 起動起点 / 白枠: フォーム / 太枠青: MDI 親 / 灰二重枠: モジュール / 破線橙: 未解決先（実線ノードで設計書へ移動、破線橙ノードをクリックすると未解決の理由を表示します）</p>
 <div id="diagram-stage" class="diagram-stage"><pre class="diagram-fallback"><code>${defaultMermaid}</code></pre></div>
+<div id="diagram-popover" class="diagram-popover" role="dialog" aria-modal="false" aria-labelledby="diagram-popover-title" hidden></div>
 <pre id="diagram-raw" class="diagram-raw" hidden>${defaultMermaid}</pre>
 <p id="diagram-note" class="diagram-note" hidden></p>
 <textarea id="diagram-data" hidden readonly>${diagramJson}</textarea>

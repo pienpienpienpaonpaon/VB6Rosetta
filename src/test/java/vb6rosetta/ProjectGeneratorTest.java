@@ -128,6 +128,11 @@ class ProjectGeneratorTest {
         assertTrue(index.contains("href=\"#diagram\""));
         assertTrue(index.contains("assets/diagram.js"));
         assertTrue(index.contains("assets/mermaid.min.js"));
+        assertTrue(index.contains("id=\"diagram-popover\""));
+        assertTrue(index.contains("破線橙ノードをクリックすると未解決の理由を表示します"));
+        assertTrue(index.contains("unresolvedNodes"));
+        assertTrue(index.contains("frmMissing"));
+        assertTrue(index.contains("logic/Tools_logic.html"));
         assertTrue(index.contains("Shell → frmDetail"));
         assertTrue(
                 index.contains(

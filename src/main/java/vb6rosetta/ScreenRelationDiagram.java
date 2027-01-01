@@ -20,6 +20,15 @@ final class ScreenRelationDiagram {
 
     record Options(boolean includeCloseAndSelf, boolean groupMdi, boolean includeModules) {}
 
+    record ReferenceInfo(String source, String detail, String href) {}
+
+    record UnresolvedInfo(
+            String target, String summary, String detail, List<ReferenceInfo> references) {
+        UnresolvedInfo {
+            references = List.copyOf(references);
+        }
+    }
+
     record DiagramBundle(
             boolean hasDiagram,
             boolean hasCloseOrSelf,
@@ -29,11 +38,13 @@ final class ScreenRelationDiagram {
             String defaultMermaid,
             Map<String, String> variants,
             Map<String, String> nodeLinks,
-            Map<String, String> nodeLabels) {
+            Map<String, String> nodeLabels,
+            Map<String, UnresolvedInfo> unresolvedNodes) {
         DiagramBundle {
             variants = Map.copyOf(variants);
             nodeLinks = Map.copyOf(nodeLinks);
             nodeLabels = Map.copyOf(nodeLabels);
+            unresolvedNodes = Map.copyOf(unresolvedNodes);
         }
     }
 
@@ -78,7 +89,8 @@ final class ScreenRelationDiagram {
                 defaultMermaid,
                 variants,
                 model.nodeLinks(),
-                model.nodeLabels());
+                model.nodeLabels(),
+                model.unresolvedNodes());
     }
 
     static String renderMermaid(ProjectReport report, Options options) {
@@ -251,10 +263,18 @@ final class ScreenRelationDiagram {
 
     private record MdiGroup(Node parent, List<Node> children) {}
 
+    private record UnresolvedEntry(
+            String target, String summary, String detail, List<ReferenceInfo> references) {}
+
     private static final class GraphModel {
+        private final String projectInput;
         private final Map<String, Node> nodesById = new LinkedHashMap<>();
         private final Map<String, Node> nodesByFile = new HashMap<>();
         private final Map<String, Node> formsByKey = new HashMap<>();
+        private final Map<String, FileResult> failedFormsByKey = new HashMap<>();
+        private final Map<String, String> referenceLinksByFile = new HashMap<>();
+        private final Map<String, Node> unresolvedByKey = new HashMap<>();
+        private final Map<String, UnresolvedEntry> unresolvedById = new LinkedHashMap<>();
         private final List<FileResult> modules = new ArrayList<>();
         private final List<Edge> edges = new ArrayList<>();
         private final List<MdiGroup> mdiGroups = new ArrayList<>();
@@ -262,14 +282,15 @@ final class ScreenRelationDiagram {
         private final boolean startupSubMain;
         private Node startNode;
 
-        private GraphModel(boolean startupSubMain) {
+        private GraphModel(String projectInput, boolean startupSubMain) {
+            this.projectInput = projectInput;
             this.startupSubMain = startupSubMain;
         }
 
         static GraphModel from(ProjectReport report) {
             String startup = report.startup() == null ? null : report.startup().strip();
             boolean subMain = startup != null && "sub main".equalsIgnoreCase(startup);
-            GraphModel model = new GraphModel(subMain);
+            GraphModel model = new GraphModel(report.input(), subMain);
             model.indexFiles(report.files());
             model.buildStartup(startup);
             model.buildMdi(report.mdiRelationships());
@@ -280,6 +301,15 @@ final class ScreenRelationDiagram {
         private void indexFiles(List<FileResult> files) {
             for (FileResult file : files) {
                 if ("error".equals(file.status()) || "skipped".equals(file.status())) {
+                    if ("FORM".equals(file.kind())) {
+                        if (file.name() != null && !file.name().isBlank()) {
+                            failedFormsByKey.putIfAbsent(ProjectInput.key(file.name()), file);
+                        }
+                        String stem =
+                                ProjectInput.stem(
+                                        ProjectInput.filename(Path.of(file.sourceFile())));
+                        failedFormsByKey.putIfAbsent(ProjectInput.key(stem), file);
+                    }
                     continue;
                 }
                 boolean isForm = "FORM".equals(file.kind());
@@ -287,6 +317,10 @@ final class ScreenRelationDiagram {
                 String label = formatNodeLabel(file, isForm);
                 Node node = registerNode(label, kind, artifactHref(file));
                 nodesByFile.putIfAbsent(file.sourceFile(), node);
+                String refHref = referenceHref(file);
+                if (refHref != null) {
+                    referenceLinksByFile.putIfAbsent(file.sourceFile(), refHref);
+                }
                 if (isForm) {
                     formsByKey.putIfAbsent(ProjectInput.key(file.name()), node);
                     String stem =
@@ -310,7 +344,21 @@ final class ScreenRelationDiagram {
                     }
                 }
                 if (startupTargets.isEmpty()) {
-                    startupTargets.add(registerNode("Sub Main", NodeKind.UNRESOLVED, null));
+                    Node node = registerNode("Sub Main", NodeKind.UNRESOLVED, null);
+                    startupTargets.add(node);
+                    unresolvedById.put(
+                            node.id(),
+                            new UnresolvedEntry(
+                                    "Sub Main",
+                                    projectInput
+                                            + " の Startup に \"Sub Main\" が指定されていますが、解析できた標準モジュール内に Sub Main が見つかりませんでした。",
+                                    "モジュール欠損または解析エラーのため、対応する仕様書を生成できませんでした。",
+                                    new ArrayList<>(
+                                            List.of(
+                                                    new ReferenceInfo(
+                                                            projectInput,
+                                                            "Startup=\"Sub Main\"",
+                                                            null)))));
                 }
                 return;
             }
@@ -318,7 +366,12 @@ final class ScreenRelationDiagram {
             if (form != null) {
                 startupTargets.add(form);
             } else {
-                startupTargets.add(registerNode(startup, NodeKind.UNRESOLVED, null));
+                Node node = unresolvedFormNode(startup);
+                startupTargets.add(node);
+                recordUnresolvedForm(
+                        node.id(),
+                        startup,
+                        new ReferenceInfo(projectInput, "Startup=\"" + startup + "\"", null));
             }
         }
 
@@ -341,7 +394,11 @@ final class ScreenRelationDiagram {
                 for (String childName : relation.children()) {
                     Node child = formsByKey.get(ProjectInput.key(childName));
                     if (child == null) {
-                        child = registerNode(childName, NodeKind.UNRESOLVED, null);
+                        child = unresolvedFormNode(childName);
+                        recordUnresolvedForm(
+                                child.id(),
+                                childName,
+                                new ReferenceInfo(relation.parent(), "MDIChild 参照", parent.href()));
                     }
                     children.add(child);
                 }
@@ -350,10 +407,17 @@ final class ScreenRelationDiagram {
         }
 
         private void buildEdges(List<Transition> transitions) {
-            Map<String, Node> unresolvedByKey = new HashMap<>();
             for (Transition transition : transitions) {
                 Node from = resolveSource(transition);
-                Node to = resolveTarget(transition, unresolvedByKey);
+                Node to = resolveTarget(transition);
+                if (to.kind() == NodeKind.UNRESOLVED) {
+                    ReferenceInfo ref =
+                            new ReferenceInfo(
+                                    transition.sourceName(),
+                                    formatReferenceDetail(transition.evidence()),
+                                    referenceLinksByFile.get(transition.sourceFile()));
+                    recordUnresolvedForm(to.id(), transition.evidence().target(), ref);
+                }
                 String action = transition.evidence().action();
                 boolean closeAction =
                         "hide".equalsIgnoreCase(action) || "unload".equalsIgnoreCase(action);
@@ -383,7 +447,7 @@ final class ScreenRelationDiagram {
             return node;
         }
 
-        private Node resolveTarget(Transition transition, Map<String, Node> unresolvedByKey) {
+        private Node resolveTarget(Transition transition) {
             if (transition.targetFile() != null) {
                 Node existing = nodesByFile.get(transition.targetFile());
                 if (existing != null) {
@@ -394,12 +458,67 @@ final class ScreenRelationDiagram {
             if (transition.resolved() && byName != null) {
                 return byName;
             }
-            String key = ProjectInput.key(transition.evidence().target());
+            return unresolvedFormNode(transition.evidence().target());
+        }
+
+        private Node unresolvedFormNode(String target) {
+            String key = ProjectInput.key(target);
             return unresolvedByKey.computeIfAbsent(
-                    key,
-                    ignored ->
-                            registerNode(
-                                    transition.evidence().target(), NodeKind.UNRESOLVED, null));
+                    key, ignored -> registerNode(target, NodeKind.UNRESOLVED, null));
+        }
+
+        private void recordUnresolvedForm(String nodeId, String target, ReferenceInfo reference) {
+            UnresolvedEntry entry =
+                    unresolvedById.computeIfAbsent(
+                            nodeId, ignored -> createUnresolvedFormEntry(target));
+            entry.references().add(reference);
+        }
+
+        private UnresolvedEntry createUnresolvedFormEntry(String target) {
+            FileResult failed = failedFormsByKey.get(ProjectInput.key(target));
+            if (failed != null) {
+                String statusLabel = "skipped".equals(failed.status()) ? "スキップされた" : "読み込み・解析に失敗した";
+                String firstDiagnostic =
+                        failed.diagnostics().isEmpty()
+                                ? null
+                                : failed.diagnostics().getFirst().message();
+                String summary =
+                        "「"
+                                + target
+                                + "」（"
+                                + failed.sourceFile()
+                                + "）は"
+                                + statusLabel
+                                + "フォームのため、画面設計書を表示できません。";
+                String detail =
+                        firstDiagnostic != null && !firstDiagnostic.isBlank()
+                                ? "診断内容: " + firstDiagnostic
+                                : "詳細は解析レポート（report.json）の診断情報を確認してください。";
+                return new UnresolvedEntry(target, summary, detail, new ArrayList<>());
+            }
+            String summary =
+                    "プロジェクト（"
+                            + projectInput
+                            + "）内に「"
+                            + target
+                            + "」に対応するフォーム定義（.frm）がないため、画面設計書を表示できません。";
+            String detail = "コード上で遷移先として参照されていますが、.vbp 未登録、別プロジェクト管理、またはファイル欠損の可能性があります。";
+            return new UnresolvedEntry(target, summary, detail, new ArrayList<>());
+        }
+
+        private Map<String, UnresolvedInfo> unresolvedNodes() {
+            Map<String, UnresolvedInfo> result = new LinkedHashMap<>();
+            for (Map.Entry<String, UnresolvedEntry> entry : unresolvedById.entrySet()) {
+                UnresolvedEntry value = entry.getValue();
+                result.put(
+                        entry.getKey(),
+                        new UnresolvedInfo(
+                                value.target(),
+                                value.summary(),
+                                value.detail(),
+                                value.references()));
+            }
+            return result;
         }
 
         private Node registerNode(String rawLabel, NodeKind kind, String href) {
@@ -658,6 +777,27 @@ final class ScreenRelationDiagram {
             return module.moduleCode() != null
                     && module.moduleCode().procedures().stream()
                             .anyMatch(procedure -> "main".equalsIgnoreCase(procedure.name()));
+        }
+
+        private static String formatReferenceDetail(CodeIr.Transition evidence) {
+            StringBuilder detail = new StringBuilder();
+            detail.append(evidence.action());
+            if (!evidence.modality().isEmpty()) {
+                detail.append('・').append(evidence.modality());
+            }
+            if (evidence.procedure() != null && !evidence.procedure().isBlank()) {
+                detail.append(" / ").append(evidence.procedure());
+            }
+            detail.append(" · L").append(evidence.line());
+            return detail.toString();
+        }
+
+        private static String referenceHref(FileResult file) {
+            Map<String, String> artifacts = file.artifacts();
+            String artifact =
+                    artifacts.getOrDefault(
+                            "logicHtml", artifacts.getOrDefault("logic", artifacts.get("html")));
+            return artifact == null ? null : DocumentViewerRenderer.encodeArtifactPath(artifact);
         }
 
         private static String artifactHref(FileResult file) {
