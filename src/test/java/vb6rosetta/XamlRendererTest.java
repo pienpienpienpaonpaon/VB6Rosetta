@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -386,6 +387,79 @@ class XamlRendererTest {
         Path report = directory.resolve("xaml_migration_report.md");
         XamlRenderer.writeMigrationReport(report, notes);
         assertTrue(Files.readString(report).contains("&#91;value&#93;&#124;&lt;name&gt;"));
+    }
+
+    @Test
+    void rendersUserControlRootAndLinksProjectUserControlsInForms(@TempDir Path directory)
+            throws Exception {
+        Files.write(directory.resolve("ucNumbersPad.ctx"), new byte[] {0});
+        String ctlSource =
+                """
+                Begin VB.UserControl ucNumbersPad
+                    ClientWidth = 3000
+                    ClientHeight = 1500
+                    ToolboxBitmap = "ucNumbersPad.ctx":0000
+                    Begin VB.TextBox txtAmount
+                        Left = 150
+                        Top = 150
+                        Width = 1200
+                        Height = 450
+                    End
+                End
+                """;
+        ScreenIr ctlScreen =
+                new FormParser()
+                        .parse(
+                                ctlSource.lines().toList(),
+                                "ucNumbersPad.ctl",
+                                directory.resolve("ucNumbersPad.ctl"))
+                        .screen();
+        Path ctlOutput = directory.resolve("ucNumbersPad.xaml");
+        var ctlNotes = XamlRenderer.render(ctlScreen, ctlOutput);
+        Document ctlXml = readXml(ctlOutput);
+        Element root = ctlXml.getDocumentElement();
+        assertEquals("UserControl", root.getLocalName());
+        assertFalse(root.hasAttribute("Title"));
+        assertFalse(root.hasAttribute("SizeToContent"));
+        String ctlText = Files.readString(ctlOutput);
+        assertTrue(ctlText.contains("<UserControl.Resources>"), ctlText);
+        assertFalse(ctlText.contains("<Window.Resources>"), ctlText);
+        assertTrue(
+                ctlNotes.stream()
+                        .anyMatch(note -> note.detail().contains(".ctx 参照 ucNumbersPad.ctx:0000")));
+
+        String formSource =
+                """
+                Begin VB.Form frmSales
+                    ClientWidth = 6000
+                    ClientHeight = 4500
+                    Begin TailwindPOS.ucNumbersPad ucNumericKeyPad
+                        Left = 300
+                        Top = 300
+                        Width = 3000
+                        Height = 1500
+                    End
+                End
+                """;
+        Path formOutput = directory.resolve("frmSales.xaml");
+        var formNotes =
+                XamlRenderer.render(
+                        parse(formSource),
+                        formOutput,
+                        Map.of("ucNumbersPad", "xaml/ucNumbersPad.xaml"));
+        String formText = Files.readString(formOutput);
+        assertTrue(
+                formText.contains(
+                        "プロジェクト内 UserControl TailwindPOS.ucNumbersPad（xaml/ucNumbersPad.xaml 参照）"),
+                formText);
+        assertTrue(
+                formNotes.stream()
+                        .anyMatch(
+                                note ->
+                                        note.detail()
+                                                .contains(
+                                                        "プロジェクト内 UserControl TailwindPOS.ucNumbersPad（xaml/ucNumbersPad.xaml 参照）")));
+        assertFalse(formNotes.stream().anyMatch(note -> note.detail().contains("未対応のコントロール")));
     }
 
     private static ScreenIr parse(String source) {

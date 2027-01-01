@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -43,7 +44,7 @@ final class XamlRenderer {
     // Draw the headers above the content so the Canvas origin stays at the outer VB6 bounds.
     private static final String CONTAINER_STYLES =
             """
-              <Window.Resources>
+              <{ROOT}.Resources>
                 <Style x:Key="Vb6Frame" TargetType="GroupBox">
                   <Setter Property="Template">
                     <Setter.Value>
@@ -71,7 +72,7 @@ final class XamlRenderer {
                     </Setter.Value>
                   </Setter>
                 </Style>
-              </Window.Resources>
+              </{ROOT}.Resources>
             """;
 
     record MigrationNote(String screen, String control, String detail) {}
@@ -80,16 +81,27 @@ final class XamlRenderer {
     private final List<MigrationNote> notes = new ArrayList<>();
     private final Set<String> allocatedNames = new HashSet<>();
     private final Map<Control, String> controlNames = new IdentityHashMap<>();
+    private final Map<String, String> projectUserControls;
     private final String screenName;
     private int depth;
 
-    private XamlRenderer(String screenName) {
+    private XamlRenderer(String screenName, Map<String, String> projectUserControls) {
         this.screenName = screenName;
+        Map<String, String> normalized = new HashMap<>();
+        projectUserControls.forEach(
+                (key, value) -> normalized.put(key.toLowerCase(Locale.ROOT), value));
+        this.projectUserControls = Map.copyOf(normalized);
     }
 
     static List<MigrationNote> render(ScreenIr screen, Path output) throws IOException {
-        var renderer = new XamlRenderer(screen.form().name());
-        renderer.writeWindow(screen);
+        return render(screen, output, Map.of());
+    }
+
+    static List<MigrationNote> render(
+            ScreenIr screen, Path output, Map<String, String> projectUserControls)
+            throws IOException {
+        var renderer = new XamlRenderer(screen.form().name(), projectUserControls);
+        renderer.writeRoot(screen);
         Files.writeString(output, renderer.xaml);
         return List.copyOf(renderer.notes);
     }
@@ -113,26 +125,30 @@ final class XamlRenderer {
         Files.writeString(output, report);
     }
 
-    private void writeWindow(ScreenIr screen) {
+    private void writeRoot(ScreenIr screen) {
         var form = screen.form();
+        boolean userControl = "VB.UserControl".equalsIgnoreCase(form.type());
+        String rootElement = userControl ? "UserControl" : "Window";
         xaml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        start("Window");
+        start(rootElement);
         attribute("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation");
         attribute("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml");
         attribute("x:Name", allocateName(form.name(), null));
-        literal("Title", form.caption());
-        attribute("SizeToContent", "WidthAndHeight");
+        if (!userControl) {
+            literal("Title", form.caption());
+            attribute("SizeToContent", "WidthAndHeight");
+        }
         font(form.font());
         open();
         comment("設計時の配置は 1 DIP = 15 twips で換算。実行時の ScaleMode = " + form.scaleMode());
         resourceNotes(form.name(), form.resourceReferences(), form.resourceProperties());
-        if ("VB.MDIForm".equalsIgnoreCase(form.type()) || form.mdiChild()) {
+        if (!userControl && ("VB.MDIForm".equalsIgnoreCase(form.type()) || form.mdiChild())) {
             note(form.name(), "MDI の親子ウィンドウ管理とメニュー統合を実装してください。");
         }
         allocateControlNames(screen.controls());
-        xaml.append(CONTAINER_STYLES);
+        xaml.append(CONTAINER_STYLES.replace("{ROOT}", rootElement));
 
-        boolean hasMenu = !form.menus().isEmpty();
+        boolean hasMenu = !userControl && !form.menus().isEmpty();
         if (hasMenu) {
             start("DockPanel");
             open();
@@ -153,7 +169,7 @@ final class XamlRenderer {
         if (hasMenu) {
             close("DockPanel");
         }
-        close("Window");
+        close(rootElement);
     }
 
     private void writeMenu(Menu menu) {
@@ -283,13 +299,26 @@ final class XamlRenderer {
                 writePlaceholder(control, "ADO");
             }
             default -> {
-                note(
-                        control.displayName(),
-                        "L"
-                                + control.line()
-                                + " 未対応のコントロール "
-                                + control.type()
-                                + " の代替とイベントを検討してください。");
+                String userControlXaml = projectUserControls.get(className);
+                if (userControlXaml != null) {
+                    note(
+                            control.displayName(),
+                            "L"
+                                    + control.line()
+                                    + " プロジェクト内 UserControl "
+                                    + control.type()
+                                    + "（"
+                                    + userControlXaml
+                                    + " 参照）へ置き換えてイベントを配線してください。");
+                } else {
+                    note(
+                            control.displayName(),
+                            "L"
+                                    + control.line()
+                                    + " 未対応のコントロール "
+                                    + control.type()
+                                    + " の代替とイベントを検討してください。");
+                }
                 if (control.boundsTwips() != null || !control.children().isEmpty()) {
                     writePlaceholder(control, control.type());
                 }
@@ -571,6 +600,8 @@ final class XamlRenderer {
             }
         }
         for (ResourceReference reference : references) {
+            String ext =
+                    reference.file().toLowerCase(Locale.ROOT).endsWith(".ctx") ? ".ctx" : ".frx";
             String status =
                     Boolean.TRUE.equals(reference.exists())
                             ? "参照ファイルあり"
@@ -581,7 +612,9 @@ final class XamlRenderer {
                             + reference.line()
                             + " "
                             + reference.property()
-                            + " .frx 参照 "
+                            + " "
+                            + ext
+                            + " 参照 "
                             + reference.file()
                             + ":"
                             + reference.offset()

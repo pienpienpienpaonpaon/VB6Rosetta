@@ -93,6 +93,8 @@ final class AstCodeExtractor {
 
     private void statement(ParserRuleContext node, int line) {
         switch (node.getRuleIndex()) {
+            case VisualBasic6Parser.RULE_eventStmt -> facts.eventDeclaration(text(node), line);
+            case VisualBasic6Parser.RULE_raiseEventStmt -> facts.eventRaise(text(node), line);
             case VisualBasic6Parser.RULE_declareStmt,
                     VisualBasic6Parser.RULE_constStmt,
                     VisualBasic6Parser.RULE_variableStmt ->

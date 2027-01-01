@@ -57,7 +57,35 @@ record ProjectReport(
             int regexFallbackFiles,
             int regexFallbackCount,
             int modules,
-            int classes) {}
+            int classes,
+            int userControls) {
+        Summary(
+                int forms,
+                int analyzedFiles,
+                int failedFiles,
+                int skippedFiles,
+                int astAttempts,
+                int astSuccesses,
+                Double astSuccessRate,
+                int regexFallbackFiles,
+                int regexFallbackCount,
+                int modules,
+                int classes) {
+            this(
+                    forms,
+                    analyzedFiles,
+                    failedFiles,
+                    skippedFiles,
+                    astAttempts,
+                    astSuccesses,
+                    astSuccessRate,
+                    regexFallbackFiles,
+                    regexFallbackCount,
+                    modules,
+                    classes,
+                    0);
+        }
+    }
 
     record FileResult(
             String sourceFile,

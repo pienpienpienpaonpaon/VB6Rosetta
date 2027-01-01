@@ -77,6 +77,26 @@ class ProjectGeneratorTest {
                     Current = 1
                 End Function
                 """);
+        write(
+                input.resolve("Widgets.ctl"),
+                """
+                VERSION 5.00
+                Begin VB.UserControl Widgets
+                    ClientWidth = 2400
+                    ClientHeight = 1200
+                    Begin VB.TextBox txtAmount
+                        Left = 150
+                        Top = 150
+                        Width = 1200
+                        Height = 300
+                    End
+                End
+                Attribute VB_Name = "Widgets"
+                Public Event OnEnter(ByVal Text As String)
+                Private Sub UserControl_Initialize()
+                    RaiseEvent OnEnter(txtAmount.Text)
+                End Sub
+                """);
         Path project =
                 write(
                         input.resolve("Demo.vbp"),
@@ -89,6 +109,7 @@ class ProjectGeneratorTest {
                 Module=Tools; Tools.bas
                 Class=State; State.cls
                 UserControl=Widgets.ctl
+                PropertyPage=Props.pag
                 """);
 
         Path output = temp.resolve("out");
@@ -106,9 +127,10 @@ class ProjectGeneratorTest {
                         .path("caption")
                         .asText());
         assertEquals(2, report.at("/summary/forms").asInt());
+        assertEquals(1, report.at("/summary/userControls").asInt());
         assertEquals(1, report.at("/summary/modules").asInt());
         assertEquals(1, report.at("/summary/classes").asInt());
-        assertEquals(4, report.at("/summary/analyzedFiles").asInt());
+        assertEquals(5, report.at("/summary/analyzedFiles").asInt());
         assertEquals(1, report.at("/summary/skippedFiles").asInt());
         assertFalse(report.toString().contains("moduleCode"));
         assertTrue(
@@ -133,16 +155,29 @@ class ProjectGeneratorTest {
         assertEquals("1.0", manifest.path("schemaVersion").asText());
         assertEquals("Shell", manifest.path("startup").asText());
         assertEquals(2, manifest.at("/summary/forms").asInt());
+        assertEquals(1, manifest.at("/summary/userControls").asInt());
         assertEquals(1, manifest.at("/summary/modules").asInt());
         assertEquals(1, manifest.at("/summary/classes").asInt());
-        assertEquals(4, manifest.path("recommendedMigrationOrder").size());
+        assertEquals(5, manifest.path("recommendedMigrationOrder").size());
         assertEquals("State.cls", manifest.at("/recommendedMigrationOrder/0/sourceFile").asText());
         assertEquals("Tools.bas", manifest.at("/recommendedMigrationOrder/1/sourceFile").asText());
-        assertEquals("Main.frm", manifest.at("/recommendedMigrationOrder/3/sourceFile").asText());
+        assertEquals(
+                "Widgets.ctl", manifest.at("/recommendedMigrationOrder/2/sourceFile").asText());
+        assertEquals("Main.frm", manifest.at("/recommendedMigrationOrder/4/sourceFile").asText());
         assertEquals(3, manifest.path("transitions").size());
+        assertTrue(Files.isRegularFile(output.resolve("ir/Widgets.ir.json")));
+        assertTrue(Files.isRegularFile(output.resolve("html/Widgets.html")));
+        String widgetsLogic = Files.readString(output.resolve("logic/Widgets_logic.md"));
+        assertTrue(widgetsLogic.contains("イベント宣言"), widgetsLogic);
+        assertTrue(widgetsLogic.contains("イベント発行"), widgetsLogic);
+        assertTrue(widgetsLogic.contains("OnEnter"), widgetsLogic);
+        String widgetsXaml = Files.readString(output.resolve("xaml/Widgets.xaml"));
+        assertTrue(widgetsXaml.contains("<UserControl"), widgetsXaml);
+        assertTrue(widgetsXaml.contains("<UserControl.Resources>"), widgetsXaml);
         assertTrue(Files.isRegularFile(output.resolve("LLM_INDEX.md")));
         String llmIndex = Files.readString(output.resolve("LLM_INDEX.md"));
         assertTrue(llmIndex.contains("# LLM 移植ガイド: Demo <Test> & '${input}'"));
+        assertTrue(llmIndex.contains("ユーザーコントロール 1"));
         assertTrue(llmIndex.contains("[manifest.json](manifest.json)"));
         assertTrue(llmIndex.contains("[transitions.md](transitions.md)"));
         assertTrue(
@@ -151,6 +186,7 @@ class ProjectGeneratorTest {
         assertTrue(llmIndex.contains("ir/Tools.ir.json"));
         assertTrue(llmIndex.contains("ir/State.ir.json"));
         assertTrue(llmIndex.contains("Widgets.ctl"));
+        assertTrue(llmIndex.contains("Props.pag"));
         Path outputRepeat = temp.resolve("out-repeat");
         assertEquals(0, run(project, outputRepeat, "--encoding", "UTF-8").exitCode());
         assertEquals(
@@ -304,6 +340,36 @@ class ProjectGeneratorTest {
         assertTrue(Files.isRegularFile(output.resolve("assets/diagram.js")));
         assertFalse(Files.exists(output.resolve("assets/viewer.js")));
         assertFalse(Files.exists(output.resolve("assets/markdown-it.min.js")));
+    }
+
+    @Test
+    void convertsSingleUserControlFileWithCtlExtension() throws IOException {
+        Path ctl =
+                write(
+                        temp.resolve("Pad.ctl"),
+                        """
+                VERSION 5.00
+                Begin VB.UserControl Pad
+                    ClientWidth = 1500
+                    ClientHeight = 900
+                    Begin VB.CommandButton btnOk
+                        Caption = "OK"
+                    End
+                End
+                Attribute VB_Name = "Pad"
+                Public Event Pressed()
+                Private Sub UserControl_Initialize()
+                    RaiseEvent Pressed
+                End Sub
+                """);
+        Path output = temp.resolve("ctl-out");
+        Run run = run(ctl, output, "--encoding", "UTF-8", "--targets", "html-xp,wpf-xaml,logic-md");
+        assertEquals(0, run.exitCode(), run.errors());
+        JsonNode report = json(output.resolve("report.json"));
+        assertEquals(0, report.at("/summary/forms").asInt());
+        assertEquals(1, report.at("/summary/userControls").asInt());
+        assertTrue(Files.readString(output.resolve("xaml/Pad.xaml")).contains("<UserControl"));
+        assertTrue(Files.readString(output.resolve("logic/Pad_logic.md")).contains("イベント宣言"));
     }
 
     @Test

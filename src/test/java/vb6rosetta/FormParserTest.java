@@ -262,6 +262,40 @@ class FormParserTest {
         assertTrue(ir.meta().warnings().get(1).message().contains("見つかりません"));
     }
 
+    @Test
+    void parsesUserControlRootAndCtxResources(@TempDir Path directory) throws IOException {
+        Files.write(directory.resolve("Pad.ctx"), new byte[0]);
+        String source =
+                """
+                Begin VB.UserControl ucPad
+                    ClientWidth = 3000
+                    ClientHeight = 1800
+                    ToolboxBitmap = "Pad.ctx":0000
+                    Begin VB.CommandButton btnKey
+                        Picture = "missing.ctx":0010
+                    End
+                End
+                """;
+        var parsed =
+                new FormParser()
+                        .parse(
+                                source.lines().toList(),
+                                "ucPad.ctl",
+                                directory.resolve("ucPad.ctl"));
+        ScreenIr ir = parsed.screen();
+        assertEquals("VB.UserControl", ir.form().type());
+        assertEquals("ucPad", ir.form().name());
+        assertEquals(
+                new ScreenIr.ResourceReference("toolboxbitmap", "Pad.ctx", "0000", 4, true),
+                ir.form().resourceReferences().getFirst());
+        assertEquals(
+                new ScreenIr.ResourceReference("picture", "missing.ctx", "0010", 6, false),
+                ir.controls().getFirst().resourceReferences().getFirst());
+        assertEquals(2, ir.meta().warnings().size());
+        assertTrue(ir.meta().warnings().getFirst().message().contains("CTX 参照を代替表示します"));
+        assertTrue(ir.meta().warnings().getLast().message().contains("CTX ファイルが見つかりません"));
+    }
+
     private static ScreenIr parse(String source) {
         return new FormParser().parse(source.lines().toList(), "Sample.frm");
     }

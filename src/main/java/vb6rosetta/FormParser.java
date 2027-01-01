@@ -38,7 +38,8 @@ final class FormParser {
     private static final Pattern TAB_CONTAINER_ENABLED =
             Pattern.compile("tab\\((\\d+)\\)\\.controlenabled");
     private static final Pattern RESOURCE =
-            Pattern.compile("(?i)\"((?:[^\"]|\"\")+\\.frx)\"\\s*:\\s*((?:&?H)?[0-9a-f]+)&?");
+            Pattern.compile(
+                    "(?i)\"((?:[^\"]|\"\")+\\.(?:frx|ctx))\"\\s*:\\s*((?:&?H)?[0-9a-f]+)&?");
     private static final String SSTAB = "tabdlg.sstab";
     private static final String MENU = "vb.menu";
     private static final int TAB_SHIFT = 75_000;
@@ -161,9 +162,11 @@ final class FormParser {
                         throw new IllegalArgumentException(
                                 "L%d — VBA UserForm の GUID 形式ルートは対象外です。".formatted(lineNumber));
                     }
-                    if (!"vb.form".equals(node.typeKey()) && !"vb.mdiform".equals(node.typeKey())) {
+                    if (!"vb.form".equals(node.typeKey())
+                            && !"vb.mdiform".equals(node.typeKey())
+                            && !"vb.usercontrol".equals(node.typeKey())) {
                         throw new IllegalArgumentException(
-                                "L%d — ルートは VB.Form または VB.MDIForm を指定してください。"
+                                "L%d — ルートは VB.Form、VB.MDIForm または VB.UserControl を指定してください。"
                                         .formatted(lineNumber));
                     }
                 } else {
@@ -192,7 +195,7 @@ final class FormParser {
             throw new IllegalArgumentException(
                     "L%d — フォーム定義の対応する End が見つかりません。".formatted(controls.getLast().line));
         }
-        throw new IllegalArgumentException("VB.Form または VB.MDIForm の画面定義が見つかりません。");
+        throw new IllegalArgumentException("VB.Form、VB.MDIForm または VB.UserControl の画面定義が見つかりません。");
     }
 
     private void readProperty(
@@ -487,10 +490,12 @@ final class FormParser {
                         String path = prefix + key;
                         resources.add(
                                 new ResourceReference(path, name, offset, property.line(), exists));
+                        String kind =
+                                name.toLowerCase(Locale.ROOT).endsWith(".ctx") ? "CTX" : "FRX";
                         String message =
                                 Boolean.FALSE.equals(exists)
-                                        ? "FRX ファイルが見つかりません"
-                                        : "FRX 参照を代替表示します";
+                                        ? kind + " ファイルが見つかりません"
+                                        : kind + " 参照を代替表示します";
                         context.warnings.add(
                                 new Warning(
                                         property.line(),

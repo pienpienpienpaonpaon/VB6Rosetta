@@ -312,6 +312,9 @@ final class ScreenRelationDiagram {
                     }
                     continue;
                 }
+                if ("USERCONTROL".equals(file.kind())) {
+                    continue;
+                }
                 boolean isForm = "FORM".equals(file.kind());
                 NodeKind kind = isForm ? NodeKind.FORM : NodeKind.MODULE;
                 String label = formatNodeLabel(file, isForm);

@@ -68,6 +68,10 @@ final class CodeFacts {
                     "^(?:(Public|Private|Friend)\\s+)?Declare\\s+(Function|Sub)\\s+("
                             + IDENTIFIER
                             + ")\\b");
+    private static final Pattern EVENT_DECLARATION =
+            pattern("^(?:(Public|Private|Friend)\\s+)?Event\\s+(" + IDENTIFIER + ")\\b\\s*(.*)$");
+    private static final Pattern EVENT_RAISE =
+            pattern("^RaiseEvent\\s+(" + IDENTIFIER + ")\\b\\s*(.*)$");
     private static final Pattern SQL =
             pattern(
                     "\"\\s*(?:SELECT|INSERT|UPDATE|DELETE|EXEC(?:UTE)?|"
@@ -105,6 +109,31 @@ final class CodeFacts {
                     "resize",
                     "terminate",
                     "unload");
+    private static final Set<String> USERCONTROL_EVENTS =
+            Set.of(
+                    "initialize",
+                    "initproperties",
+                    "readproperties",
+                    "writeproperties",
+                    "resize",
+                    "show",
+                    "hide",
+                    "terminate",
+                    "paint",
+                    "enterfocus",
+                    "exitfocus",
+                    "click",
+                    "dblclick",
+                    "keydown",
+                    "keypress",
+                    "keyup",
+                    "mousedown",
+                    "mousemove",
+                    "mouseup",
+                    "gotfocus",
+                    "lostfocus",
+                    "ambientchanged",
+                    "accesskeypress");
     private static final Set<String> REGISTRY =
             Set.of("getsetting", "getallsettings", "savesetting", "deletesetting");
     private static final Set<String> GRID_MEMBERS =
@@ -175,6 +204,7 @@ final class CodeFacts {
         selfEvent =
                 switch (key(extension)) {
                     case "frm" -> "Form";
+                    case "ctl" -> "UserControl";
                     case "cls" -> "Class";
                     default -> "";
                 };
@@ -203,9 +233,7 @@ final class CodeFacts {
         if (kind.equalsIgnoreCase("Sub") && separator > 0 && separator < procedure.length() - 1) {
             String prefix = procedure.substring(0, separator);
             String suffix = procedure.substring(separator + 1);
-            if ((prefix.equalsIgnoreCase(selfEvent)
-                            || (selfEvent.equals("Form") && prefix.equalsIgnoreCase("MDIForm")))
-                    && FORM_EVENTS.contains(key(suffix))) {
+            if (isSelfEvent(prefix, suffix)) {
                 eventControl = prefix;
             } else if (controls.containsKey(key(prefix))) {
                 eventControl = controls.get(key(prefix));
@@ -246,6 +274,27 @@ final class CodeFacts {
     void signatureType(String type, int line) {
         if (type != null) {
             typesAndRisks(type, line);
+        }
+    }
+
+    void eventDeclaration(String original, int line) {
+        Matcher matcher = EVENT_DECLARATION.matcher(original.strip());
+        if (matcher.find()) {
+            String args = matcher.group(3).strip();
+            String detail = scope(matcher.group(1)) + " Event" + (args.isEmpty() ? "" : " " + args);
+            add("EVENT_DECLARATION", matcher.group(2), detail, line);
+            expression(original, line);
+        }
+    }
+
+    void eventRaise(String original, int line) {
+        String raw = original.strip();
+        Matcher matcher = EVENT_RAISE.matcher(raw);
+        if (matcher.find()) {
+            String args = matcher.group(2).strip();
+            String detail = args.isEmpty() ? "RaiseEvent" : "RaiseEvent " + args;
+            add("EVENT_RAISE", matcher.group(1), detail, line);
+            expression(raw, line);
         }
     }
 
@@ -376,7 +425,11 @@ final class CodeFacts {
 
     void regexStatement(String original, int line) {
         String text = maskStrings(original);
-        if (API.matcher(text).find()
+        if (EVENT_DECLARATION.matcher(text).find()) {
+            eventDeclaration(original, line);
+        } else if (EVENT_RAISE.matcher(text).find()) {
+            eventRaise(original, line);
+        } else if (API.matcher(text).find()
                 || pattern("^(?:Dim|Static|Private|Public|Friend|Global|Const)\\b")
                         .matcher(text)
                         .find()) {
@@ -397,6 +450,16 @@ final class CodeFacts {
             }
         }
         regexReferences(original, line);
+    }
+
+    private boolean isSelfEvent(String prefix, String suffix) {
+        String event = key(suffix);
+        if (selfEvent.equals("UserControl")) {
+            return prefix.equalsIgnoreCase("UserControl") && USERCONTROL_EVENTS.contains(event);
+        }
+        return (prefix.equalsIgnoreCase(selfEvent)
+                        || (selfEvent.equals("Form") && prefix.equalsIgnoreCase("MDIForm")))
+                && FORM_EVENTS.contains(event);
     }
 
     private void recordCall(String name, String raw, int line) {

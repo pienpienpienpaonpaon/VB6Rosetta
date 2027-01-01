@@ -129,6 +129,23 @@ class PublicSampleTest {
         }
         if ("TailwindTraders-PointOfSale".equals(id)) {
             assertEquals("Sub Main", report.path("startup").asText());
+            assertEquals(2, report.at("/summary/userControls").asInt());
+            assertEquals(0, report.at("/summary/skippedFiles").asInt());
+            for (String ctl : List.of("ucNumbersPad.ctl", "ucLettersPad.ctl")) {
+                JsonNode file =
+                        report.path("files")
+                                .valueStream()
+                                .filter(item -> ctl.equals(item.path("sourceFile").asText()))
+                                .findFirst()
+                                .orElseThrow();
+                assertEquals("ok", file.path("status").asText(), ctl);
+            }
+            assertTrue(
+                    Files.readString(output.resolve("xaml/ucNumbersPad.xaml"))
+                            .contains("<UserControl"));
+            assertTrue(
+                    Files.readString(output.resolve("xaml/frmSales.xaml"))
+                            .contains("xaml/ucNumbersPad.xaml"));
             assertTrue(
                     manifest.path("externalDependencies")
                             .toString()

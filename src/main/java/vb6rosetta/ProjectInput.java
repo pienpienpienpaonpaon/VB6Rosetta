@@ -21,6 +21,7 @@ final class ProjectInput {
 
     enum Kind {
         FORM(".frm"),
+        USERCONTROL(".ctl"),
         MODULE(".bas"),
         CLASS(".cls"),
         UNSUPPORTED("");
@@ -97,18 +98,16 @@ final class ProjectInput {
             Kind kind =
                     switch (property) {
                         case "form" -> Kind.FORM;
+                        case "usercontrol" -> Kind.USERCONTROL;
                         case "module" -> Kind.MODULE;
                         case "class" -> Kind.CLASS;
-                        case "usercontrol",
-                                "designer",
-                                "userdocument",
-                                "propertypage",
-                                "resfile32" ->
+                        case "designer", "userdocument", "propertypage", "resfile32" ->
                                 Kind.UNSUPPORTED;
                         default -> null;
                     };
             if (kind != null) {
-                int semicolon = kind == Kind.FORM ? -1 : value.indexOf(';');
+                int semicolon =
+                        kind == Kind.FORM || kind == Kind.USERCONTROL ? -1 : value.indexOf(';');
                 String alias = semicolon < 0 ? "" : value.substring(0, semicolon).strip();
                 String file = unquote(value.substring(semicolon + 1).strip()).replace('\\', '/');
                 references.add(new Reference(kind, alias, file, offset + 1));

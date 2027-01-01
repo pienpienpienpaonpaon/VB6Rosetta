@@ -9,7 +9,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 final class LogicRenderer {
-    private static final Set<String> DECLARATIONS = Set.of("MODULE_DECLARATION", "API_DECLARATION");
+    private static final Set<String> DECLARATIONS =
+            Set.of("MODULE_DECLARATION", "API_DECLARATION", "EVENT_DECLARATION");
     private static final Set<String> IO = Set.of("DB_IO", "DB_QUERY", "EXTERNAL_IO", "FILE_IO");
 
     private LogicRenderer() {}
@@ -184,6 +185,8 @@ final class LogicRenderer {
             case "DB_IO" -> "DB";
             case "DB_QUERY" -> "SQL";
             case "DYNAMIC_UI" -> "UI 更新";
+            case "EVENT_DECLARATION" -> "イベント宣言";
+            case "EVENT_RAISE" -> "イベント発行";
             case "EXTERNAL_IO" -> "外部 I/O";
             case "FILE_IO" -> "ファイル I/O";
             case "GRID_UPDATE" -> "グリッド更新";

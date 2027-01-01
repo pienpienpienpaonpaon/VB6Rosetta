@@ -156,9 +156,11 @@ final class LlmManifestWriter {
         out.append("- 解析モード: ").append(inlineCode(manifest.mode())).append('\n');
         out.append("- 文字コード: ").append(inlineCode(manifest.encoding())).append('\n');
         Summary summary = manifest.summary();
-        out.append("- 集計: フォーム ")
-                .append(summary.forms())
-                .append(" / モジュール ")
+        out.append("- 集計: フォーム ").append(summary.forms());
+        if (summary.userControls() > 0) {
+            out.append(" / ユーザーコントロール ").append(summary.userControls());
+        }
+        out.append(" / モジュール ")
                 .append(summary.modules())
                 .append(" / クラス ")
                 .append(summary.classes())

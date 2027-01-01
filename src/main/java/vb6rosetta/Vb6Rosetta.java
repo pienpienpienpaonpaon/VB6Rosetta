@@ -14,7 +14,7 @@ import java.util.Set;
 public final class Vb6Rosetta {
     private static final String USAGE =
             """
-            Usage: vb6rosetta --input <file.frm|project.vbp> --output <directory>
+            Usage: vb6rosetta --input <file.frm|control.ctl|project.vbp> --output <directory>
                               [--encoding cp932|utf-8|windows-1252|gbk]
                               [--mode hybrid|strict|regex]
                               [--targets html-xp,wpf-xaml,logic-md] [--include-source]
@@ -114,8 +114,9 @@ public final class Vb6Rosetta {
             Path filename = input.getFileName();
             String inputName = filename == null ? "" : filename.toString().toLowerCase(Locale.ROOT);
             boolean project = inputName.endsWith(".vbp");
-            if (inputName.length() <= 4 || (!project && !inputName.endsWith(".frm"))) {
-                throw new IllegalArgumentException("--input には .frm または .vbp を指定してください。");
+            if (inputName.length() <= 4
+                    || (!project && !inputName.endsWith(".frm") && !inputName.endsWith(".ctl"))) {
+                throw new IllegalArgumentException("--input には .frm、.ctl または .vbp を指定してください。");
             }
             String mode = values.getOrDefault("--mode", "hybrid");
             if (!MODES.contains(mode)) {

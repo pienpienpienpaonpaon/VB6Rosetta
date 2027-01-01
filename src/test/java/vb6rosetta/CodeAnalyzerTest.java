@@ -384,6 +384,73 @@ class CodeAnalyzerTest {
         assertTrue(dtoWithSource.contains("4  Public Total As Currency"));
     }
 
+    @Test
+    void extractsUserControlEventsEventDeclarationsAndRaiseEventInAstAndRegexModes() {
+        List<String> lines =
+                """
+                Attribute VB_Name = "ucPad"
+                Public Event OnEnter(ByVal Text As String)
+                Public Event OnBack()
+                Private Sub UserControl_Initialize()
+                    RaiseEvent OnBack
+                End Sub
+                Private Sub cmdEnter_Click()
+                    RaiseEvent OnEnter(txtValue.Text)
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        for (String mode : List.of("strict", "regex")) {
+            CodeIr code =
+                    CodeAnalyzer.analyze(
+                            "ucPad.ctl", lines, 1, mode, Set.of("cmdEnter", "txtValue"), Map.of());
+            assertEquals(List.of(), code.diagnostics(), mode);
+            CodeIr.Procedure init = code.procedures().getFirst();
+            assertTrue(init.event(), mode);
+            assertEquals("UserControl", init.eventControl(), mode);
+            assertEquals("Initialize", init.eventName(), mode);
+            assertTrue(
+                    code.findings().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.kind().equals("EVENT_DECLARATION")
+                                                    && "OnEnter".equals(item.target())
+                                                    && item.line() == 2),
+                    () -> mode + ": " + code.findings());
+            assertTrue(
+                    code.findings().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.kind().equals("EVENT_DECLARATION")
+                                                    && "OnBack".equals(item.target())
+                                                    && item.line() == 3),
+                    () -> mode + ": " + code.findings());
+            assertTrue(
+                    code.findings().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.kind().equals("EVENT_RAISE")
+                                                    && "OnBack".equals(item.target())
+                                                    && "UserControl_Initialize"
+                                                            .equals(item.procedure())),
+                    () -> mode + ": " + code.findings());
+            assertTrue(
+                    code.findings().stream()
+                            .anyMatch(
+                                    item ->
+                                            item.kind().equals("EVENT_RAISE")
+                                                    && "OnEnter".equals(item.target())
+                                                    && "cmdEnter_Click".equals(item.procedure())),
+                    () -> mode + ": " + code.findings());
+            String markdown = LogicRenderer.render(code, lines, 1, false);
+            int declStart = markdown.indexOf("## モジュール変数・定数・API 宣言");
+            int declEnd = markdown.indexOf("## 画面遷移・外部依存");
+            String declSection = markdown.substring(declStart, declEnd);
+            assertTrue(declSection.contains("イベント宣言 `OnEnter`"), declSection);
+            assertTrue(markdown.contains("イベント発行 `OnEnter`"), markdown);
+        }
+    }
+
     private static void verifyFinding(
             CodeIr code,
             Fixture fixture,

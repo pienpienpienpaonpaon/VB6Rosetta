@@ -11,8 +11,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -63,7 +65,14 @@ final class ProjectGenerator {
                         : new ProjectInput.Project(
                                 ProjectInput.stem(inputName),
                                 null,
-                                List.of(new Reference(Kind.FORM, "", inputName, 0)));
+                                List.of(
+                                        new Reference(
+                                                inputName.toLowerCase(Locale.ROOT).endsWith(".ctl")
+                                                        ? Kind.USERCONTROL
+                                                        : Kind.FORM,
+                                                "",
+                                                inputName,
+                                                0)));
         var results = new ArrayList<FileResult>();
         List<Unit> units = load(input, project.references(), results);
         Map<String, String> aliases = aliases(units);
@@ -71,6 +80,20 @@ final class ProjectGenerator {
         var transitions = new ArrayList<ProjectReport.Transition>();
         Map<String, CodeIr> codesByFile = new LinkedHashMap<>();
         Set<String> usedStems = new HashSet<>();
+        Map<Unit, String> stems = new IdentityHashMap<>();
+        Map<String, String> projectUserControls = new HashMap<>();
+        for (Unit unit : units) {
+            String stem = allocateStem(unit.reference().file(), usedStems);
+            stems.put(unit, stem);
+            if (unit.reference().kind() == Kind.USERCONTROL) {
+                String xamlPath = "xaml/" + stem + ".xaml";
+                projectUserControls.putIfAbsent(ProjectInput.key(unit.name()), xamlPath);
+                String fileStem =
+                        ProjectInput.stem(ProjectInput.filename(Path.of(unit.reference().file())));
+                projectUserControls.putIfAbsent(ProjectInput.key(fileStem), xamlPath);
+            }
+        }
+        Map<String, String> immutableUserControls = Map.copyOf(projectUserControls);
         Map<String, String> formPaths = formPaths(units);
         int fallbackCount = 0;
         for (Unit unit : units) {
@@ -89,8 +112,9 @@ final class ProjectGenerator {
                             project.name(),
                             unit,
                             code,
-                            allocateStem(unit.reference().file(), usedStems),
-                            migrations));
+                            stems.get(unit),
+                            migrations,
+                            immutableUserControls));
             for (CodeIr.Transition transition : code.transitions()) {
                 String target = formPaths.get(ProjectInput.key(transition.target()));
                 transitions.add(
@@ -188,7 +212,7 @@ final class ProjectGenerator {
                     continue;
                 }
                 List<String> lines = ProjectInput.read(source, options.encoding());
-                if (reference.kind() == Kind.FORM) {
+                if (reference.kind() == Kind.FORM || reference.kind() == Kind.USERCONTROL) {
                     var parsed = new FormParser().parse(lines, reference.file(), source);
                     int firstLine = parsed.codeStartLine();
                     units.add(
@@ -239,7 +263,8 @@ final class ProjectGenerator {
             Unit unit,
             CodeIr code,
             String stem,
-            List<XamlRenderer.MigrationNote> migrations)
+            List<XamlRenderer.MigrationNote> migrations,
+            Map<String, String> projectUserControls)
             throws IOException {
         boolean fallback = "regex-fallback".equals(code.codeParseEngine());
         boolean failed =
@@ -303,7 +328,7 @@ final class ProjectGenerator {
                 String xamlFile = stem + ".xaml";
                 String xaml = "xaml/" + xamlFile;
                 Path path = outputPath(xaml);
-                migrations.addAll(XamlRenderer.render(parsed, path));
+                migrations.addAll(XamlRenderer.render(parsed, path, projectUserControls));
                 artifacts.put("xaml", xaml);
                 out.println(path);
                 if (hasHtml) {
@@ -389,6 +414,7 @@ final class ProjectGenerator {
 
     private static ProjectReport.Summary summarize(List<FileResult> files, int fallbackCount) {
         int forms = 0;
+        int userControls = 0;
         int modules = 0;
         int classes = 0;
         int analyzed = 0;
@@ -401,6 +427,7 @@ final class ProjectGenerator {
             if (file.artifacts().containsKey("ir")) {
                 switch (file.kind()) {
                     case "FORM" -> forms++;
+                    case "USERCONTROL" -> userControls++;
                     case "MODULE" -> modules++;
                     case "CLASS" -> classes++;
                     default -> {}
@@ -435,14 +462,15 @@ final class ProjectGenerator {
                 fallback,
                 fallbackCount,
                 modules,
-                classes);
+                classes,
+                userControls);
     }
 
     private static Map<String, String> aliases(List<Unit> units) {
         Map<String, String> aliases = new HashMap<>();
         Set<String> ambiguous = new HashSet<>();
         for (Unit unit : units) {
-            if (unit.screen() == null) {
+            if (unit.screen() == null || unit.reference().kind() != Kind.FORM) {
                 continue;
             }
             String filename = ProjectInput.filename(Path.of(unit.reference().file()));
@@ -460,7 +488,7 @@ final class ProjectGenerator {
 
     private static Map<String, String> formPaths(List<Unit> units) {
         return units.stream()
-                .filter(unit -> unit.screen() != null)
+                .filter(unit -> unit.screen() != null && unit.reference().kind() == Kind.FORM)
                 .collect(
                         Collectors.toMap(
                                 unit -> ProjectInput.key(unit.name()),
@@ -494,7 +522,10 @@ final class ProjectGenerator {
     private static List<ProjectReport.MdiRelationship> mdiRelationships(List<Unit> units) {
         List<ScreenIr.Form> forms =
                 units.stream()
-                        .filter(unit -> unit.screen() != null)
+                        .filter(
+                                unit ->
+                                        unit.screen() != null
+                                                && unit.reference().kind() == Kind.FORM)
                         .map(unit -> unit.screen().form())
                         .toList();
         List<String> parents =
