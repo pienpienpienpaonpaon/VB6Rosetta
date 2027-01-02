@@ -97,6 +97,7 @@ java -jar target/vb6rosetta.jar `
 - [出力成果物ガイド](./doc/outputs-guide.md) — 出力ディレクトリ構成、HTML ビューア / 画面遷移図の操作、WPF XAML・ロジック仕様書・制約の見方
 - [AI / LLM 移行ガイド](./doc/llm-migration-guide.md) — `--include-source` / `--export-source` / `--export-assets` を使った移行支援データと推奨手順
 - [開発者向けガイド](./doc/development.md) — Java / Maven 開発、GitHub Actions CI、公開 VB6 サンプル回帰テスト、全依存資産・ライセンス一覧
+- [変更履歴](./CHANGELOG.md) — バージョンごとの変更点（Keep a Changelog / SemVer 準拠）
 - [構想設計書](./vb6画面-設計書再生成ツール-構想設計書.md) — ツール全体の設計方針とアーキテクチャ
 
 ## ライセンス・同梱資産

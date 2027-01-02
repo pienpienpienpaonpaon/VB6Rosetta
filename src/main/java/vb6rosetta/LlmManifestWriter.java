@@ -33,6 +33,7 @@ final class LlmManifestWriter {
 
     record Manifest(
             String schemaVersion,
+            String toolVersion,
             String input,
             String projectName,
             String startup,
@@ -194,6 +195,7 @@ final class LlmManifestWriter {
         List<ExternalDependency> dependencies = buildExternalDependencies(codesByFile);
         return new Manifest(
                 SCHEMA_VERSION,
+                report.toolVersion(),
                 report.input(),
                 report.projectName(),
                 report.startup(),
@@ -235,6 +237,9 @@ final class LlmManifestWriter {
         }
         out.append("- 解析モード: ").append(inlineCode(manifest.mode())).append('\n');
         out.append("- 文字コード: ").append(inlineCode(manifest.encoding())).append('\n');
+        out.append("- 生成ツール: ")
+                .append(inlineCode("VB6Rosetta " + manifest.toolVersion()))
+                .append('\n');
         Summary summary = manifest.summary();
         out.append("- 集計: フォーム ").append(summary.forms());
         if (summary.userControls() > 0) {

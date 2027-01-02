@@ -428,6 +428,16 @@ thead { background: #e2e8f0; }
 .diagram-popover-refs a:hover { text-decoration: underline; }
 .diagram-popover-more { margin: 0.3rem 0 0; color: #64748b; font-size: 0.76rem; }
 
+.page-footer {
+  max-width: 1120px;
+  margin: 2rem auto 0;
+  padding: 0.75rem 1rem 1.5rem;
+  border-top: 1px solid #d5dbe2;
+  color: #64748b;
+  font-size: 0.78rem;
+  text-align: right;
+}
+
 @media print {
   :root { background: #fff; }
   main { max-width: none; padding: 0; }
@@ -440,4 +450,5 @@ thead { background: #e2e8f0; }
   .print-tabs:has(.printed-tab) { display: block; }
   .printed-tab { break-inside: avoid; }
   .printed-tab .vb-canvas { border: 1px solid #919da7; }
+  .page-footer { max-width: none; margin-top: 1rem; padding: 0.5rem 0 0; }
 }

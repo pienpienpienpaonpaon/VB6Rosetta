@@ -153,6 +153,7 @@ final class ProjectGenerator {
         var summary = summarize(results, fallbackCount);
         var report =
                 new ProjectReport(
+                        AppVersion.version(),
                         inputName,
                         project.name(),
                         project.startup(),
@@ -366,7 +367,8 @@ final class ProjectGenerator {
                                     screen.meta().sourceFile(),
                                     warnings,
                                     options.mode(),
-                                    code.codeParseEngine()),
+                                    code.codeParseEngine(),
+                                    AppVersion.version()),
                             screen.form(),
                             screen.controls(),
                             code);
@@ -439,7 +441,8 @@ final class ProjectGenerator {
                                     unit.reference().kind().name(),
                                     unit.name(),
                                     options.mode(),
-                                    code.codeParseEngine()),
+                                    code.codeParseEngine(),
+                                    AppVersion.version()),
                             code);
             String ir = "ir/" + stem + ".ir.json";
             writeJson(ir, moduleIr, IR_JSON);

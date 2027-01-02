@@ -11,6 +11,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <antlr.version>4.13.2</antlr.version>
+        <app.revision>unknown</app.revision>
     </properties>
     <dependencies>
         <dependency>
@@ -37,6 +38,22 @@
     </dependencies>
     <build>
         <finalName>vb6rosetta</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>vb6rosetta-version.properties</exclude>
+                </excludes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>vb6rosetta-version.properties</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <!-- Unmodified ProLeap 3.0.0 grammar, commit 53e7b5c5754d108225be5a925026d3608c6abe75. -->
             <plugin>
@@ -236,6 +253,9 @@
                                     <mainClass>vb6rosetta.Vb6Rosetta</mainClass>
                                     <manifestEntries>
                                         <Multi-Release>true</Multi-Release>
+                                        <Implementation-Title>VB6Rosetta</Implementation-Title>
+                                        <Implementation-Version>${project.version}</Implementation-Version>
+                                        <Implementation-Revision>${app.revision}</Implementation-Revision>
                                     </manifestEntries>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
