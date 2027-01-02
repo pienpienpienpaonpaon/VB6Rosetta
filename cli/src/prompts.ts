@@ -535,6 +535,9 @@ export async function runInteractiveWizard(deps: WizardDeps): Promise<number> {
     return 0;
   }
 
+  prompts.log.info(
+    `Docker コンテナを起動して解析を開始します（対象: ${config.input.containerRelativePath} / イメージ: ${config.image}）...`,
+  );
   const exitCode = runVb6RosettaContainer(runner, config);
   const exitMessage = describeExitCode(exitCode);
   if (exitCode === 0) {

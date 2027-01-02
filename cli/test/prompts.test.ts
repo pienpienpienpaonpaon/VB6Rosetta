@@ -356,3 +356,52 @@ test("wizard text validators reject commas in input path and existing file as ou
   assert.match(outputValidator(existingFile) ?? "", /通常ファイル/u);
   assert.equal(outputValidator(outDir), undefined);
 });
+
+test("wizard logs container startup info before invoking docker run", async (t) => {
+  const root = makeTempDir(t);
+  const inputFile = path.join(root, "App.vbp");
+  const outDir = path.join(root, "out");
+  fs.writeFileSync(inputFile, "", "utf8");
+
+  const events: string[] = [];
+  const { prompts } = createMockPrompts({
+    selects: ["use", "user", "cp932", "standard-full"],
+    texts: [inputFile, outDir],
+    confirms: [true],
+  });
+  const baseInfo = prompts.log.info;
+  prompts.log.info = (message) => {
+    events.push(`info:${message}`);
+    baseInfo(message);
+  };
+
+  const { runner: baseRunner } = createDockerRunner();
+  const runner: CommandRunner = (command, args, options) => {
+    if (args[0] === "run") {
+      events.push("docker:run");
+    }
+    return baseRunner(command, args, options);
+  };
+
+  const exitCode = await runInteractiveWizard({
+    prompts,
+    runner,
+    repoRoot: root,
+    cwd: root,
+    image: "vb6rosetta:custom",
+    platform: "linux",
+    fileExists: () => false,
+  });
+
+  assert.equal(exitCode, 0);
+  const infoIndex = events.findIndex(
+    (event) =>
+      event.startsWith("info:") &&
+      event.includes("App.vbp") &&
+      event.includes("vb6rosetta:custom"),
+  );
+  const runIndex = events.indexOf("docker:run");
+  assert.notEqual(infoIndex, -1);
+  assert.notEqual(runIndex, -1);
+  assert.ok(infoIndex < runIndex);
+});
