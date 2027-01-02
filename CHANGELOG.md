@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Interactive TypeScript CLI under `cli/` for running the VB6Rosetta Docker image without memorizing options (`--network none`, readonly input bind mount, automatic image build/rebuild, bundled sample flow, directory discovery, `report.json` summary, and optional browser launch).
+- Default `standard-full` preset enabling `hybrid` mode, all targets (`html-xp`, `wpf-xaml`, `logic-md`), `--include-source`, `--export-source`, and `--export-assets`, alongside `standard-light`, `fast-inventory`, `strict-check`, and `custom`.
+- Volta-pinned Node.js `26.15.1` toolchain with native Type Stripping, `cli/.npmrc` (`min-release-age=7`, `save-exact=true`, `fund=false`, `audit=true`), minimal dependencies (`@clack/prompts`, `@biomejs/biome`, `typescript`, `@types/node`), and `node:test` unit tests.
+- GitHub Actions `cli-check` job in `.github/workflows/ci.yml` and JSON validation coverage for `cli/package.json`, `cli/tsconfig.json`, and `cli/biome.json` in `repo-lint`.
+
 ## [0.1.0] - 2027-01-01
 
 ### Added
