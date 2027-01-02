@@ -2,12 +2,30 @@
 
 VB6 のプロジェクト（`.vbp`）や単体フォーム（`.frm` / `.ctl`）を読み取り、**オフライン HTML 設計書**、**WPF XAML の叩き台**、**ロジック仕様書（Markdown / HTML）**、**AI / LLM 移行支援データ**を生成するツールです。
 
+![VB6Rosetta が生成するオフライン HTML 設計書（画面プレビュー・画面項目一覧）](./doc/images/screen-design.png)
+*▲ VB6 フォームから自動生成したオフライン HTML 設計書（XP.css ベースの画面プレビュー・タブ切替・画面項目一覧・元ソースへの行リンク）*
+
 ## 主な特徴
 
 - **質問に答えるだけで安全に実行** — 同梱の対話型ツール（`cli/`）を使えば、Docker のマウントやオプションを覚えなくても、ガイドに沿って設計書生成からブラウザー表示まで完了できます。
 - **3 種類の設計・移行成果物を一括生成** — 画面レイアウトを再現した HTML 設計書（`XP.css` ベース）、WPF `Canvas` ベースの XAML 叩き台、イベント・画面遷移・DB/I/O・移植リスクをまとめたロジック仕様書を中間表現（IR JSON）経由で出力します。
 - **完全ローカル・オフラインで安全に解析** — Docker の `--network none` と入力の読み取り専用（`readonly`）マウントで実行します。生成された HTML は外部 CDN を参照せず、出力フォルダごと持ち運んで `file://` で閲覧できます。
 - **止まりにくいハイブリッド解析** — 既定の `hybrid` モードでは `proleap-vb6-parser`（AST）で解析し、構文エラーが発生したファイルのみ正規表現へフォールバックして処理を継続します。
+
+## 出力イメージ
+
+同梱の架空業務サンプル（[受注管理システム `samples/order-manager/`](./samples/order-manager/README.md)）をオフライン Docker CLI で変換した出力例です。
+
+### プロジェクト一覧・画面遷移図（`index.html`）
+
+![プロジェクト一覧と Mermaid 画面遷移・MDI 関係図](./doc/images/project-index.png)
+
+### ロジック仕様書 ＆ WPF XAML ビューア
+
+| ロジック仕様書（`logic/<stem>_logic.html`） | WPF XAML ビューア（`xaml/<stem>.xaml.html`） |
+| --- | --- |
+| ![ロジック仕様書のオフライン HTML ビューア](./doc/images/logic-spec.png) | ![WPF XAML ビューアと TODO ハイライト](./doc/images/wpf-xaml.png) |
+| 変数・画面遷移図・DB/I/O・移植リスク・コード抜粋と元ソースへの行リンク | `Canvas` ベースの XAML 叩き台、TODO サイドバー、該当行ハイライト・ソース行リンク |
 
 ## クイックスタート（対話型ツール）
 

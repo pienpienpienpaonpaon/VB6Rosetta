@@ -6,3 +6,5 @@
 *.json text eol=lf
 .npmrc text eol=lf
 *.frm -text
+*.vbp -text
+*.bas -text

@@ -1,0 +1,10 @@
+Type=Exe
+Startup="Sub Main"
+Name="OrderManager"
+Title="ó’ŠÇ—ƒVƒXƒeƒ€"
+Module=modMain; modMain.bas
+Form=frmLogin.frm
+Form=frmMain.frm
+Form=frmOrderInquiry.frm
+Form=frmOrderDetail.frm
+Form=frmCustomerMaster.frm
