@@ -106,10 +106,13 @@ class FormParserTest {
                 new ScreenIr.RuntimeScale(3, "pixels", "-1.5", null, "280", null),
                 ir.form().runtimeScale());
         var frame = ir.controls().getFirst();
+        assertEquals(6, frame.line());
+        assertEquals(12, frame.endLine());
         assertEquals(570, frame.boundsTwips().left());
-        assertEquals(
-                new ScreenIr.Bounds(615, 150, null, null),
-                frame.children().getFirst().boundsTwips());
+        var label = frame.children().getFirst();
+        assertEquals(8, label.line());
+        assertEquals(11, label.endLine());
+        assertEquals(new ScreenIr.Bounds(615, 150, null, null), label.boundsTwips());
         assertTrue(ir.meta().warnings().isEmpty());
     }
 

@@ -229,6 +229,14 @@ table { border-collapse: collapse; background: #fff; }
 .table-wrap > table { width: 100%; }
 th, td { padding: 0.35em 0.65em; border: 1px solid #b6c2d1; text-align: left; }
 thead { background: #e2e8f0; }
+.source-line-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #1d4ed8;
+  text-decoration: none;
+}
+.source-line-link:hover { text-decoration: underline; }
 .grid-preview { height: 100%; overflow: auto; background: #fff; }
 .grid-preview > table { width: 100%; }
 .grid-preview caption { padding: 0.15rem; text-align: left; background: #f6f8fb; }

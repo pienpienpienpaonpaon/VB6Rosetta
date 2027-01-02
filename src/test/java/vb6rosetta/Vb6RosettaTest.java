@@ -206,8 +206,50 @@ class Vb6RosettaTest {
 
         JsonNode report = JSON.readTree(output.resolve("report.json").toFile());
         assertEquals("source/単体.frm", report.at("/files/0/artifacts/source").asText());
+        assertEquals("source/単体.frm.html", report.at("/files/0/artifacts/sourceHtml").asText());
         JsonNode manifest = JSON.readTree(output.resolve("manifest.json").toFile());
         assertEquals("source/単体.frm", manifest.at("/files/0/artifacts/source").asText());
+        assertEquals("source/単体.frm.html", manifest.at("/files/0/artifacts/sourceHtml").asText());
+
+        Path sourceHtml = output.resolve("source/単体.frm.html");
+        assertTrue(Files.isRegularFile(sourceHtml));
+        String sourceViewer = Files.readString(sourceHtml, StandardCharsets.UTF_8);
+        assertTrue(sourceViewer.contains("data-viewer=\"source\""));
+        assertTrue(sourceViewer.contains("../assets/hljs-vbnet.min.js"));
+        assertTrue(sourceViewer.contains("href=\"%E5%8D%98%E4%BD%93.frm\""));
+        String screenHtml =
+                Files.readString(output.resolve("html/単体.html"), StandardCharsets.UTF_8);
+        assertTrue(screenHtml.contains("../source/%E5%8D%98%E4%BD%93.frm.html"));
+        assertTrue(screenHtml.contains("class=\"source-line-link\""));
+
+        for (String asset :
+                new String[] {
+                    "assets/viewer.js",
+                    "assets/viewer.css",
+                    "assets/github.min.css",
+                    "assets/highlight.min.js",
+                    "assets/highlight-js-LICENSE.txt",
+                    "assets/hljs-vbnet.min.js"
+                }) {
+            assertTrue(Files.isRegularFile(output.resolve(asset)), asset);
+        }
+        assertFalse(Files.exists(output.resolve("assets/markdown-it.min.js")));
+        assertFalse(Files.exists(output.resolve("assets/mermaid.min.js")));
+
+        Path outputRepeat = temp.resolve("single-export-repeat");
+        Result repeatResult =
+                run(
+                        "--input",
+                        input.toString(),
+                        "--output",
+                        outputRepeat.toString(),
+                        "--export-source");
+        assertEquals(0, repeatResult.code(), repeatResult.error());
+        assertEquals(-1, Files.mismatch(sourceHtml, outputRepeat.resolve("source/単体.frm.html")));
+        assertEquals(
+                -1,
+                Files.mismatch(
+                        output.resolve("html/単体.html"), outputRepeat.resolve("html/単体.html")));
     }
 
     @Test

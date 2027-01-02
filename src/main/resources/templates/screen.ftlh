@@ -72,14 +72,14 @@
 <h2>画面項目一覧</h2>
 <div class="table-wrap"><table><thead><tr><th>名前</th><th>種類</th><th>所属</th><th>位置・サイズ</th><th>TabIndex</th><th>元の行</th><th>データバインド</th></tr></thead><tbody>
 <#list items as item>
-<tr><th scope="row">${item.name}</th><td>${item.type}</td><td>${item.parent}</td><td>${item.bounds}</td><td>${item.tabIndex}</td><td>L${item.line}</td><td><#if item.binding??><@dataBinding binding=item.binding/></#if></td></tr>
+<tr><th scope="row">${item.name}</th><td>${item.type}</td><td>${item.parent}</td><td>${item.bounds}</td><td>${item.tabIndex}</td><td><#if sourceViewerHref??><a class="source-line-link" href="${sourceViewerHref}#L${item.line}<#if item.endLine?? && item.endLine gt item.line>-L${item.endLine}</#if>" title="元ソース L${item.line}<#if item.endLine?? && item.endLine gt item.line>–L${item.endLine}</#if> を開く">L${item.line}</a><#else>L${item.line}</#if></td><td><#if item.binding??><@dataBinding binding=item.binding/></#if></td></tr>
 </#list>
 </tbody></table></div>
 <h2>解析警告</h2>
 <#if warnings?has_content>
 <ul>
 <#list warnings as warning>
-<li>L${warning.line} ${warning.target} — ${warning.message}</li>
+<li><#if sourceViewerHref?? && warning.line gt 0><a class="source-line-link" href="${sourceViewerHref}#L${warning.line}">L${warning.line}</a><#else>L${warning.line}</#if> ${warning.target} — ${warning.message}</li>
 </#list>
 </ul>
 <#else>
@@ -89,5 +89,5 @@
 </@layout.page>
 
 <#macro dataBinding binding>
-${binding.source}<#if binding.field??> / ${binding.field}</#if><#if binding.resolved> (L${binding.line!"null"})<#else>（未解決）</#if><#t>
+${binding.source}<#if binding.field??> / ${binding.field}</#if><#if binding.resolved><#if binding.line?? && sourceViewerHref??> (<a class="source-line-link" href="${sourceViewerHref}#L${binding.line}">L${binding.line}</a>)<#else> (L${binding.line!"null"})</#if><#else>（未解決）</#if><#t>
 </#macro>

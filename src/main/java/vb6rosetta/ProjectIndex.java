@@ -102,6 +102,8 @@ final class ProjectIndex {
         String xaml = map.getOrDefault("xamlHtml", map.get("xaml"));
         addArtifact(artifacts, xaml, "XAML");
         addArtifact(artifacts, map.get("ir"), "IR");
+        String source = map.getOrDefault("sourceHtml", map.get("source"));
+        addArtifact(artifacts, source, "ソース");
         return Map.of(
                 "name", file.name(),
                 "sourceFile", file.sourceFile(),
@@ -119,12 +121,20 @@ final class ProjectIndex {
     private static Map<String, Object> transitionView(
             Transition transition, Map<String, FileResult> byPath) {
         var evidence = transition.evidence();
-        return Map.of(
-                "source", screenLink(byPath.get(transition.sourceFile()), transition.sourceName()),
-                "target", screenLink(byPath.get(transition.targetFile()), evidence.target()),
-                "resolved", transition.resolved(),
-                "action", evidence.action(),
-                "line", evidence.line());
+        FileResult sourceFile = byPath.get(transition.sourceFile());
+        Map<String, Object> model = new LinkedHashMap<>();
+        model.put("source", screenLink(sourceFile, transition.sourceName()));
+        model.put("target", screenLink(byPath.get(transition.targetFile()), evidence.target()));
+        model.put("resolved", transition.resolved());
+        model.put("action", evidence.action());
+        model.put("line", evidence.line());
+        String sourceHtml = sourceFile == null ? null : sourceFile.artifacts().get("sourceHtml");
+        if (sourceHtml != null && evidence.line() > 0) {
+            model.put(
+                    "lineHref",
+                    DocumentViewerRenderer.encodeArtifactPath(sourceHtml) + "#L" + evidence.line());
+        }
+        return model;
     }
 
     private static Map<String, String> screenLink(FileResult file, String name) {

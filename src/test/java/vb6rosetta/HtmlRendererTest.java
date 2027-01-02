@@ -323,6 +323,52 @@ class HtmlRendererTest {
         assertTrue(html.contains("<span class=\"frame-title\">Details</span>"));
     }
 
+    @Test
+    void linksItemRowsBindingsAndWarningsWhenSourceViewerHrefIsProvided(@TempDir Path directory)
+            throws IOException {
+        String form =
+                """
+                Begin VB.Form Demo
+                    Begin MSAdodcLib.Adodc Records
+                        Left = 0
+                    End
+                    Begin VB.TextBox Bound
+                        Left = 450
+                        DataField = "Name"
+                        DataSource = "Records"
+                    End
+                    Begin Custom.UnknownWidget Extra
+                        Left = 900
+                    End
+                End
+                """;
+        ScreenIr ir = new FormParser().parse(form.lines().toList(), "Demo.frm");
+        Path withLinks = directory.resolve("linked.html");
+        new HtmlRenderer().write(ir, withLinks, List.of(), List.of(), "../source/Demo.frm.html");
+
+        String linkedHtml = Files.readString(withLinks);
+        assertTrue(
+                linkedHtml.contains(
+                        "<a class=\"source-line-link\" href=\"../source/Demo.frm.html#L5-L9\""
+                                + " title=\"元ソース L5–L9 を開く\">L5</a>"));
+        assertTrue(
+                linkedHtml.contains(
+                        "Records / Name (<a class=\"source-line-link\""
+                                + " href=\"../source/Demo.frm.html#L2\">L2</a>)"));
+        assertTrue(
+                linkedHtml.contains(
+                        "<li><a class=\"source-line-link\""
+                                + " href=\"../source/Demo.frm.html#L10\">L10</a> Extra"));
+
+        Path plain = directory.resolve("plain.html");
+        new HtmlRenderer().write(ir, plain);
+        String plainHtml = Files.readString(plain);
+        assertFalse(plainHtml.contains("source-line-link"));
+        assertTrue(plainHtml.contains("<td>L5</td>"));
+        assertTrue(plainHtml.contains("Records / Name (L2)"));
+        assertTrue(plainHtml.contains("<li>L10 Extra"));
+    }
+
     private static String render(String form, Path directory) throws IOException {
         ScreenIr ir = new FormParser().parse(form.lines().toList(), "inputs.frm");
         Path output = directory.resolve("inputs.html");

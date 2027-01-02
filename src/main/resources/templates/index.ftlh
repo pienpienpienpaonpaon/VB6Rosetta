@@ -78,7 +78,7 @@
 <#if transitions?has_content>
 <ul>
 <#list transitions as transition>
-<li><@link item=transition.source/> → <@link item=transition.target/><#if !transition.resolved>（未解決）</#if> · ${transition.action} · L${transition.line}</li>
+<li><@link item=transition.source/> → <@link item=transition.target/><#if !transition.resolved>（未解決）</#if> · ${transition.action} · <#if transition.lineHref??><a class="source-line-link" href="${transition.lineHref}">L${transition.line}</a><#else>L${transition.line}</#if></li>
 </#list>
 </ul>
 <#else>

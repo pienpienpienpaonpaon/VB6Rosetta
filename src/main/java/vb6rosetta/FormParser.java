@@ -183,6 +183,7 @@ final class FormParser {
             }
             if ("end".equalsIgnoreCase(line)) {
                 Node node = controls.pop();
+                node.endLine = lineNumber;
                 if (controls.isEmpty()) {
                     return new Header(node, lineNumber + 1);
                 }
@@ -283,7 +284,8 @@ final class FormParser {
                 previewEnabled,
                 resources,
                 dataBinding(node, context),
-                node.blocks.stream().map(FormParser::toBlock).toList());
+                node.blocks.stream().map(FormParser::toBlock).toList(),
+                node.endLine);
     }
 
     private int tabAdjustment(Node tab, Node child, Integer page, int activePage) {
@@ -679,6 +681,7 @@ final class FormParser {
         final String type;
         final String name;
         final int line;
+        int endLine;
         final Map<String, Property> properties = new LinkedHashMap<>();
         final List<Node> children = new ArrayList<>();
         final List<Block> blocks = new ArrayList<>();
@@ -687,6 +690,7 @@ final class FormParser {
             this.type = type;
             this.name = name;
             this.line = line;
+            this.endLine = line;
         }
 
         String typeKey() {

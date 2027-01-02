@@ -144,7 +144,7 @@ VB6Rosetta の実行イメージ（既定: `vb6rosetta:latest`）があるか確
 - **生成ターゲット（`--targets`）**: `html-xp` ／ `wpf-xaml` ／ `logic-md`（`Space` で切替、1 つ以上必須）
 - **追加オプション（任意）**:
   - `--include-source` — ロジック MD に元コード抜粋を掲載
-  - `--export-source` — 入力ソースを UTF-8・LF に正規化して `source/` へ出力
+  - `--export-source` — 入力ソースを UTF-8・LF に正規化して `source/` へ出力（`html-xp` 併用時はハイライト・行番号リンク付き HTML ソースビューアも生成）
   - `--export-assets` — 参照される `.frx` / `.ctx` と対応画像を `migration/resources/` へ出力
 
 ### Step 7: 実行内容の確認とコマンドプレビュー
