@@ -228,7 +228,10 @@ test("wizard custom preset applies chosen mode, targets, and extra flags", async
 
   const { prompts } = createMockPrompts({
     selects: ["use", "user", "cp932", "custom", "strict"],
-    multiselects: [["wpf-xaml", "logic-md"], ["includeSource", "exportAssets"]],
+    multiselects: [
+      ["wpf-xaml", "logic-md"],
+      ["includeSource", "exportAssets"],
+    ],
     texts: [inputFile, outDir],
     confirms: [true],
   });
@@ -278,8 +281,14 @@ test("wizard auto-builds missing docker image before running", async (t) => {
   });
 
   assert.equal(exitCode, 0);
-  assert.equal(calls.some((c) => c.args[0] === "build"), true);
-  assert.equal(calls.some((c) => c.args[0] === "run"), true);
+  assert.equal(
+    calls.some((c) => c.args[0] === "build"),
+    true,
+  );
+  assert.equal(
+    calls.some((c) => c.args[0] === "run"),
+    true,
+  );
 });
 
 test("wizard returns 0 on cancel without launching container", async (t) => {
@@ -300,7 +309,10 @@ test("wizard returns 0 on cancel without launching container", async (t) => {
 
   assert.equal(exitCode, 0);
   assert.equal(state.cancelled.length, 1);
-  assert.equal(calls.some((c) => c.args[0] === "run"), false);
+  assert.equal(
+    calls.some((c) => c.args[0] === "run"),
+    false,
+  );
 });
 
 test("wizard returns 1 when docker daemon is unavailable", async (t) => {
@@ -318,7 +330,10 @@ test("wizard returns 1 when docker daemon is unavailable", async (t) => {
   });
 
   assert.equal(exitCode, 1);
-  assert.equal(state.logs.some((entry) => entry.level === "error"), true);
+  assert.equal(
+    state.logs.some((entry) => entry.level === "error"),
+    true,
+  );
   assert.equal(calls.length, 1);
 });
 
@@ -396,9 +411,7 @@ test("wizard logs container startup info before invoking docker run", async (t) 
   assert.equal(exitCode, 0);
   const infoIndex = events.findIndex(
     (event) =>
-      event.startsWith("info:") &&
-      event.includes("App.vbp") &&
-      event.includes("vb6rosetta:custom"),
+      event.startsWith("info:") && event.includes("App.vbp") && event.includes("vb6rosetta:custom"),
   );
   const runIndex = events.indexOf("docker:run");
   assert.notEqual(infoIndex, -1);
@@ -476,7 +489,10 @@ test("wizard keeps existing output dir when final confirmation is declined", asy
 
   assert.equal(exitCode, 0);
   assert.equal(fs.existsSync(staleFile), true);
-  assert.equal(calls.some((c) => c.args[0] === "run"), false);
+  assert.equal(
+    calls.some((c) => c.args[0] === "run"),
+    false,
+  );
 });
 
 test("wizard re-prompts when user declines cleaning existing output dir", async (t) => {

@@ -10,7 +10,7 @@ import {
   resetOutputDirectory,
   runVb6RosettaContainer,
 } from "../src/docker.ts";
-import type { CommandRunOptions, CommandRunner, RunConfig } from "../src/types.ts";
+import type { CommandRunner, CommandRunOptions, RunConfig } from "../src/types.ts";
 
 interface CallRecord {
   command: string;

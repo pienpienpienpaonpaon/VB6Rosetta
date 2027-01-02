@@ -5,11 +5,7 @@ export type AnalysisMode = "hybrid" | "strict" | "regex";
 export type Target = "html-xp" | "wpf-xaml" | "logic-md";
 
 export type PresetId =
-  | "standard-full"
-  | "standard-light"
-  | "fast-inventory"
-  | "strict-check"
-  | "custom";
+  "standard-full" | "standard-light" | "fast-inventory" | "strict-check" | "custom";
 
 export interface PresetOptions {
   mode: AnalysisMode;

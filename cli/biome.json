@@ -3,7 +3,11 @@
   "vcs": {
     "enabled": true,
     "clientKind": "git",
-    "useIgnoreFile": true
+    "useIgnoreFile": true,
+    "root": ".."
+  },
+  "files": {
+    "includes": ["**", "!package-lock.json", "!vb6rosetta-output"]
   },
   "formatter": {
     "enabled": true,

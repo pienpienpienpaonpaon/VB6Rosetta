@@ -35,3 +35,7 @@
    - 初心者向けに `README.md` と `doc/user-guide.md` を対話型ツール（`cli/`）前提の構成へ刷新。
    - 従来の直接 CLI（Docker / JAR 手動実行）ドキュメントは `doc/direct-cli-guide.md` へ分離し、`### 2.2 補足: ビルド済み JAR を直接実行する` の見出し番号を維持。
    - `doc/outputs-guide.md`・`doc/llm-migration-guide.md`・`doc/development.md` の案内リンク・手順を整合。
+
+7. **CI `cli-check` の Biome 設定エラー修正と Linux コンテナ実検証**
+   - GitHub Actions で `vcs.root` 未指定により `cli/.gitignore` が見つからず失敗したため、`cli/biome.json` に `vcs.root: ".."` および `files.includes: ["**", "!package-lock.json", "!vb6rosetta-output"]` を追加し、`.gitignore` に `/cli/vb6rosetta-output/` を追記。
+   - Linux Docker コンテナ（`node:26.15.1-bookworm-slim`）上で実 Biome 2.6.12 を実行し、検出されたフォーマット・インポート順の 7 ファイルを修正して全チェック通過を確認。

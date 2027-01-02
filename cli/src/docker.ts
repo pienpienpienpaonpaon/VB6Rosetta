@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { buildDockerBuildArgs, buildDockerRunArgs } from "./command.ts";
 import { validateSafeCleanOutputDir } from "./discovery.ts";
-import type { CommandResult, CommandRunOptions, CommandRunner, RunConfig } from "./types.ts";
+import type { CommandResult, CommandRunner, CommandRunOptions, RunConfig } from "./types.ts";
 
 export function createSpawnCommandRunner(): CommandRunner {
   return (command: string, args: readonly string[], options?: CommandRunOptions): CommandResult => {

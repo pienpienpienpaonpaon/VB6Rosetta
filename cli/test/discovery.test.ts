@@ -25,7 +25,7 @@ test("stripSurroundingQuotes removes one matching pair of quotes after trimming"
   assert.equal(stripSurroundingQuotes('  "path/to/App.vbp"  '), "path/to/App.vbp");
   assert.equal(stripSurroundingQuotes(" 'path/to/Form1.frm' "), "path/to/Form1.frm");
   assert.equal(stripSurroundingQuotes('""path/to/App.vbp""'), '"path/to/App.vbp"');
-  assert.equal(stripSurroundingQuotes('"mismatch\''), '"mismatch\'');
+  assert.equal(stripSurroundingQuotes("\"mismatch'"), "\"mismatch'");
   assert.equal(stripSurroundingQuotes("plain.frm"), "plain.frm");
   assert.equal(stripSurroundingQuotes('"'), '"');
 });

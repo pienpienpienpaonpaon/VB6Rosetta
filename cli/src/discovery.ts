@@ -82,8 +82,10 @@ export function discoverVb6Inputs(dirPath: string, options?: { maxDepth?: number
     if (a.isProject !== b.isProject) {
       return a.isProject ? -1 : 1;
     }
-    return compareCodePoint(a.relPosix.toLowerCase(), b.relPosix.toLowerCase()) ||
-      compareCodePoint(a.relPosix, b.relPosix);
+    return (
+      compareCodePoint(a.relPosix.toLowerCase(), b.relPosix.toLowerCase()) ||
+      compareCodePoint(a.relPosix, b.relPosix)
+    );
   });
 
   return found.map((item) => item.absPath);

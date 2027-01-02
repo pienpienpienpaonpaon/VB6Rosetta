@@ -520,12 +520,7 @@ export async function runInteractiveWizard(deps: WizardDeps): Promise<number> {
   }
 
   const protectedDirs = [cwd, repoRoot, resolvedInput.mountDir];
-  const outputSelection = await promptForOutputDir(
-    prompts,
-    cwd,
-    resolvedInput.stem,
-    protectedDirs,
-  );
+  const outputSelection = await promptForOutputDir(prompts, cwd, resolvedInput.stem, protectedDirs);
   if (prompts.isCancel(outputSelection)) {
     return handleCancel(prompts);
   }
