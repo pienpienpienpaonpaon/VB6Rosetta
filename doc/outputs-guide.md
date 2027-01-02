@@ -34,7 +34,7 @@ VB6Rosetta が出力するディレクトリ構成、HTML 設計書・画面遷�
 ├── transitions.md                    # 画面遷移・MDI 関係図（Mermaid）と遷移一覧表
 ├── cross_references.json             # 画面間データ受け渡し・共有変数・共通プロシージャ参照
 ├── cross_references.md               # 上記の人間向け Markdown レポート
-├── assets/                           # オフライン閲覧用の CSS / JS / 同梱ライセンス
+├── assets/                           # オフライン閲覧用の CSS / JS / アイコン / 同梱ライセンス
 ├── ir/
 │   └── <stem>.ir.json                # 画面またはモジュール単位の中間表現（IR JSON）
 ├── html/
