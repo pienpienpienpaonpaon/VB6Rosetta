@@ -28,7 +28,13 @@ import vb6rosetta.Vb6Rosetta.Target;
 
 final class ProjectGenerator {
     private static final List<String> BASE_ASSETS =
-            List.of("xp.css", "xp-css-LICENSE.txt", "screen.css", "tabs.js", "preview.js");
+            List.of(
+                    "xp.css",
+                    "xp-css-LICENSE.txt",
+                    "screen.css",
+                    "tabs.js",
+                    "preview.js",
+                    "favicon.png");
     private static final List<String> VIEWER_COMMON_ASSETS =
             List.of(
                     "viewer.css",
@@ -109,7 +115,8 @@ final class ProjectGenerator {
                             unit.firstLine(),
                             options.mode(),
                             controlNames(unit.screen()),
-                            aliases);
+                            aliases,
+                            project.conditionalConstants());
             fallbackCount += code.fallbackCount();
             codesByFile.put(unit.reference().file(), code);
             unitSources.add(

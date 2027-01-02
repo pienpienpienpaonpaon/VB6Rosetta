@@ -74,7 +74,7 @@ moduleOption
    ;
 
 moduleBody
-   : moduleBodyElement (NEWLINE + moduleBodyElement)*
+   : moduleBodyElement (eos moduleBodyElement)* (WS? COLON)?
    ;
 
 moduleBodyElement
@@ -84,12 +84,17 @@ moduleBodyElement
    | enumerationStmt
    | eventStmt
    | functionStmt
+   | macroConstStmt
    | macroIfThenElseStmt
    | propertyGetStmt
    | propertySetStmt
    | propertyLetStmt
    | subStmt
    | typeStmt
+   ;
+
+eos
+   : (NEWLINE | WS? COLON WS?)+
    ;
 
 // controls ----------------------------------
@@ -104,7 +109,7 @@ cp_Properties
 	| controlProperties;
 
 cp_SingleProperty
-	: WS? implicitCallStmt_InStmt WS? EQ WS? '$'? cp_PropertyValue FRX_OFFSET? NEWLINE+
+	: WS? implicitCallStmt_InStmt WS? EQ WS? '$'? cp_PropertyValue (COLON (INTEGERLITERAL | ambiguousIdentifier))? NEWLINE+
 	;
 
 cp_PropertyName
@@ -138,7 +143,7 @@ attributeStmt
    ;
 
 block
-   : blockStmt (NEWLINE + WS? blockStmt)*
+   : blockStmt (eos blockStmt)* (WS? COLON)?
    ;
 
 blockStmt
@@ -174,6 +179,7 @@ blockStmt
    | loadStmt
    | lockStmt
    | lsetStmt
+   | macroConstStmt
    | macroIfThenElseStmt
    | midStmt
    | mkdirStmt
@@ -246,7 +252,7 @@ dateStmt
    ;
 
 declareStmt
-   : (visibility WS)? DECLARE WS (FUNCTION typeHint? | SUB) WS ambiguousIdentifier typeHint? WS LIB WS STRINGLITERAL (WS ALIAS WS STRINGLITERAL)? (WS? argList)? (WS asTypeClause)?
+   : (visibility WS)? DECLARE WS (PTRSAFE WS)? (FUNCTION typeHint? | SUB) WS ambiguousIdentifier typeHint? WS LIB WS STRINGLITERAL (WS ALIAS WS STRINGLITERAL)? (WS? argList)? (WS asTypeClause)?
    ;
 
 deftypeStmt
@@ -258,9 +264,9 @@ deleteSettingStmt
    ;
 
 doLoopStmt
-   : DO NEWLINE + (block NEWLINE +)? LOOP
-   | DO WS (WHILE | UNTIL) WS valueStmt NEWLINE + (block NEWLINE +)? LOOP
-   | DO NEWLINE + (block NEWLINE +) LOOP WS (WHILE | UNTIL) WS valueStmt
+   : DO eos (block eos)? LOOP
+   | DO WS (WHILE | UNTIL) WS valueStmt eos (block eos)? LOOP
+   | DO eos (block eos) LOOP WS (WHILE | UNTIL) WS valueStmt
    ;
 
 endStmt
@@ -300,15 +306,15 @@ filecopyStmt
    ;
 
 forEachStmt
-   : FOR WS EACH WS ambiguousIdentifier typeHint? WS IN WS valueStmt NEWLINE + (block NEWLINE +)? NEXT (WS ambiguousIdentifier)?
+   : FOR WS EACH WS ambiguousIdentifier typeHint? WS IN WS valueStmt eos (block eos)? NEXT (WS ambiguousIdentifier)?
    ;
 
 forNextStmt
-   : FOR WS iCS_S_VariableOrProcedureCall typeHint? (WS asTypeClause)? WS? EQ WS? valueStmt WS TO WS valueStmt (WS STEP WS valueStmt)? NEWLINE + (block NEWLINE +)? NEXT (WS ambiguousIdentifier typeHint?)?
+   : FOR WS iCS_S_VariableOrProcedureCall typeHint? (WS asTypeClause)? WS? EQ WS? valueStmt WS TO WS valueStmt (WS STEP WS valueStmt)? eos (block eos)? NEXT (WS ambiguousIdentifier typeHint?)?
    ;
 
 functionStmt
-   : (visibility WS)? (STATIC WS)? FUNCTION WS ambiguousIdentifier (WS? argList)? (WS asTypeClause)? NEWLINE + (block NEWLINE +)? END_FUNCTION
+   : (visibility WS)? (STATIC WS)? FUNCTION WS ambiguousIdentifier typeHint? (WS? argList)? (WS asTypeClause)? eos (block eos)? END_FUNCTION
    ;
 
 getStmt
@@ -324,8 +330,14 @@ goToStmt
    ;
 
 ifThenElseStmt
-   : IF WS ifConditionStmt WS THEN WS blockStmt (WS ELSE WS blockStmt)? # inlineIfThenElse
+   : IF WS ifConditionStmt WS THEN WS inlineBlock (WS? ELSE (WS? inlineBlock)?)? # inlineIfThenElse
+   | IF WS ifConditionStmt WS THEN WS ELSE (WS? inlineBlock)? # inlineIfEmptyThenElse
+   | IF WS ifConditionStmt WS THEN WS? COLON (WS? inlineBlock)? (WS? ELSE (WS? inlineBlock)?)? # inlineIfColonThenElse
    | ifBlockStmt ifElseIfBlockStmt* ifElseBlockStmt? END_IF # blockIfThenElse
+   ;
+
+inlineBlock
+   : blockStmt (WS? COLON (WS? blockStmt)?)*
    ;
 
 ifBlockStmt
@@ -345,7 +357,7 @@ ifElseBlockStmt
    ;
 
 implementsStmt
-   : IMPLEMENTS WS ambiguousIdentifier
+   : IMPLEMENTS WS complexType
    ;
 
 inputStmt
@@ -374,6 +386,10 @@ lockStmt
 
 lsetStmt
    : LSET WS implicitCallStmt_InStmt WS? EQ WS? valueStmt
+   ;
+
+macroConstStmt
+   : MACRO_CONST WS ambiguousIdentifier typeHint? WS? EQ WS? valueStmt
    ;
 
 macroIfThenElseStmt
@@ -431,19 +447,19 @@ outputList_Expression
    ;
 
 printStmt
-   : PRINT WS valueStmt WS? COMMA (WS? outputList)?
+   : PRINT (WS outputList)?
    ;
 
 propertyGetStmt
-   : (visibility WS)? (STATIC WS)? PROPERTY_GET WS ambiguousIdentifier typeHint? (WS? argList)? (WS asTypeClause)? NEWLINE + (block NEWLINE +)? END_PROPERTY
+   : (visibility WS)? (STATIC WS)? PROPERTY_GET WS ambiguousIdentifier typeHint? (WS? argList)? (WS asTypeClause)? eos (block eos)? END_PROPERTY
    ;
 
 propertySetStmt
-   : (visibility WS)? (STATIC WS)? PROPERTY_SET WS ambiguousIdentifier (WS? argList)? NEWLINE + (block NEWLINE +)? END_PROPERTY
+   : (visibility WS)? (STATIC WS)? PROPERTY_SET WS ambiguousIdentifier (WS? argList)? eos (block eos)? END_PROPERTY
    ;
 
 propertyLetStmt
-   : (visibility WS)? (STATIC WS)? PROPERTY_LET WS ambiguousIdentifier (WS? argList)? NEWLINE + (block NEWLINE +)? END_PROPERTY
+   : (visibility WS)? (STATIC WS)? PROPERTY_LET WS ambiguousIdentifier (WS? argList)? eos (block eos)? END_PROPERTY
    ;
 
 putStmt
@@ -471,7 +487,7 @@ resetStmt
    ;
 
 resumeStmt
-   : RESUME (WS (NEXT | ambiguousIdentifier))?
+   : RESUME (WS (NEXT | ambiguousIdentifier | INTEGERLITERAL))?
    ;
 
 returnStmt
@@ -503,7 +519,7 @@ selectCaseStmt
    ;
 
 sC_Case
-   : CASE WS sC_Cond WS? (COLON? NEWLINE* | NEWLINE +) (block NEWLINE +)?
+   : CASE WS sC_Cond WS? eos (block eos)?
    ;
 
 // ELSE first, so that it is not interpreted as a variable call
@@ -535,7 +551,7 @@ stopStmt
    ;
 
 subStmt
-   : (visibility WS)? (STATIC WS)? SUB WS ambiguousIdentifier (WS? argList)? NEWLINE + (block NEWLINE +)? END_SUB
+   : (visibility WS)? (STATIC WS)? SUB WS ambiguousIdentifier (WS? argList)? eos (block eos)? END_SUB
    ;
 
 timeStmt
@@ -610,7 +626,7 @@ variableSubStmt
    ;
 
 whileWendStmt
-   : WHILE WS valueStmt NEWLINE + (block NEWLINE +)? WEND
+   : WHILE WS valueStmt eos (block eos)? WEND
    ;
 
 widthStmt
@@ -618,7 +634,7 @@ widthStmt
    ;
 
 withStmt
-   : WITH WS (NEW WS)? implicitCallStmt_InStmt NEWLINE + (block NEWLINE +)? END_WITH
+   : WITH WS (NEW WS)? implicitCallStmt_InStmt eos (block eos)? END_WITH
    ;
 
 writeStmt
@@ -634,12 +650,12 @@ explicitCallStmt
 
 // parantheses are required in case of args -> empty parantheses are removed
 eCS_ProcedureCall
-   : CALL WS ambiguousIdentifier typeHint? (WS? LPAREN WS? argsCall WS? RPAREN)?
+   : CALL WS ambiguousIdentifier typeHint? (WS? LPAREN WS? (argsCall WS?)? RPAREN)?
    ;
 
 // parantheses are required in case of args -> empty parantheses are removed
 eCS_MemberProcedureCall
-   : CALL WS implicitCallStmt_InStmt? DOT WS? ambiguousIdentifier typeHint? (WS? LPAREN WS? argsCall WS? RPAREN)?
+   : CALL WS implicitCallStmt_InStmt? DOT WS? ambiguousIdentifier typeHint? (WS? LPAREN WS? (argsCall WS?)? RPAREN)?
    ;
 
 implicitCallStmt_InBlock
@@ -780,7 +796,8 @@ letterrange
    ;
 
 lineLabel
-   : ambiguousIdentifier COLON
+   : ambiguousKeyword COLON
+   | INTEGERLITERAL (WS blockStmt)?
    ;
 
 literal
@@ -926,6 +943,7 @@ ambiguousKeyword
    | PRESERVE
    | PRINT
    | PRIVATE
+   | PTRSAFE
    | PUBLIC
    | PUT
    | RANDOM
@@ -1455,6 +1473,11 @@ LSET
    ;
 
 
+MACRO_CONST
+   : HASH C O N S T
+   ;
+
+
 MACRO_IF
    : HASH I F
    ;
@@ -1600,6 +1623,11 @@ PRINT
 
 PRIVATE
    : P R I V A T E
+   ;
+
+
+PTRSAFE
+   : P T R S A F E
    ;
 
 
@@ -2048,10 +2076,6 @@ OCTALLITERAL
    ;
    
 // misc
-FRX_OFFSET
-	: COLON [0-9A-F]+
-	;
-
 GUID
 	: LBRACE [0-9A-F]+ MINUS [0-9A-F]+ MINUS [0-9A-F]+ MINUS [0-9A-F]+ MINUS [0-9A-F]+ RBRACE
 	;
@@ -2064,34 +2088,34 @@ IDENTIFIER
 
 // whitespace, line breaks, comments, ...
 
-LINE_CONTINUATION
-   : ' ' '_' '\r'? '\n' -> channel(HIDDEN)
+fragment LINE_CONTINUATION
+   : [ \t]+ '_' [ \t]* '\r'? '\n'
    ;
 
 
 NEWLINE
-   : WS? ('\r'? '\n' | COLON ' ') WS?
+   : [ \t]* '\r'? '\n' [ \t]*
    ;
 
 
 COMMENT
-   : WS? ('\'' | COLON? REM ' ') (LINE_CONTINUATION | ~ ('\n' | '\r'))* -> channel(HIDDEN)
+   : [ \t]* ('\'' | COLON? REM ' ') (LINE_CONTINUATION | ~ ('\n' | '\r'))* -> channel(HIDDEN)
    ;
 
 
 WS
-   : [ \t] +
+   : ([ \t] | LINE_CONTINUATION)+
    ;
 
 // letters
 
 fragment LETTER
-   : [a-zA-Z_äöüÄÖÜáéíóúÁÉÍÓÚâêîôûÂÊÎÔÛàèìòùÀÈÌÒÙãẽĩõũÃẼĨÕŨçÇ]
+   : [\p{L}\p{Nl}_]
    ;
 
 
 fragment LETTERORDIGIT
-   : [a-zA-Z0-9_äöüÄÖÜáéíóúÁÉÍÓÚâêîôûÂÊÎÔÛàèìòùÀÈÌÒÙãẽĩõũÃẼĨÕŨçÇ]
+   : [\p{L}\p{Nl}\p{Nd}_]
    ;
 
 // case insensitive chars

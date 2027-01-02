@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 
 final class HtmlTemplates {
+    static final String PROJECT_URL = "https://github.com/pienpienpienpaonpaon/VB6Rosetta";
     private static final Configuration CONFIGURATION = configuration();
 
     private HtmlTemplates() {}
@@ -23,6 +24,7 @@ final class HtmlTemplates {
             throws IOException {
         var templateModel = new LinkedHashMap<>(model);
         templateModel.putIfAbsent("toolVersion", AppVersion.version());
+        templateModel.putIfAbsent("toolUrl", PROJECT_URL);
         var page = new StringWriter();
         try {
             CONFIGURATION.getTemplate(templateName).process(templateModel, page);

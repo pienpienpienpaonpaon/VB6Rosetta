@@ -1,4 +1,4 @@
-# VB6Rosetta
+# <img src="./doc/images/vb6rosetta-icon.png" alt="" width="44" height="44" align="absmiddle"> VB6Rosetta
 
 VB6 のプロジェクト（`.vbp`）や単体フォーム（`.frm` / `.ctl`）を読み取り、**オフライン HTML 設計書**、**WPF XAML の叩き台**、**ロジック仕様書（Markdown / HTML）**、**AI / LLM 移行支援データ**を生成するツールです。
 

@@ -55,7 +55,7 @@
             </resource>
         </resources>
         <plugins>
-            <!-- Unmodified ProLeap 3.0.0 grammar, commit 53e7b5c5754d108225be5a925026d3608c6abe75. -->
+            <!-- Based on ProLeap 3.0.0 grammar (MIT, commit 53e7b5c5754d108225be5a925026d3608c6abe75) with VB6 compatibility fixes. -->
             <plugin>
                 <groupId>org.antlr</groupId>
                 <artifactId>antlr4-maven-plugin</artifactId>

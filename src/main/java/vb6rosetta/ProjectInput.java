@@ -7,8 +7,10 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -53,14 +55,24 @@ final class ProjectInput {
             String name,
             String startup,
             List<Reference> references,
-            List<Dependency> dependencies) {
+            List<Dependency> dependencies,
+            Map<String, Long> conditionalConstants) {
         Project {
             references = List.copyOf(references);
             dependencies = List.copyOf(dependencies);
+            conditionalConstants = Map.copyOf(conditionalConstants);
+        }
+
+        Project(
+                String name,
+                String startup,
+                List<Reference> references,
+                List<Dependency> dependencies) {
+            this(name, startup, references, dependencies, Map.of());
         }
 
         Project(String name, String startup, List<Reference> references) {
-            this(name, startup, references, List.of());
+            this(name, startup, references, List.of(), Map.of());
         }
     }
 
@@ -70,6 +82,7 @@ final class ProjectInput {
         String startup = null;
         List<Reference> references = new ArrayList<>();
         List<Dependency> dependencies = new ArrayList<>();
+        Map<String, Long> conditionalConstants = new LinkedHashMap<>();
         for (int offset = 0; offset < lines.size(); offset++) {
             String line = lines.get(offset);
             int equals = line.indexOf('=');
@@ -86,6 +99,10 @@ final class ProjectInput {
                     && !value.isBlank()
                     && !"(none)".equalsIgnoreCase(value)) {
                 startup = value;
+            }
+            if ("condcomp".equals(property)) {
+                parseConditionalConstants(value, conditionalConstants);
+                continue;
             }
             if ("reference".equals(property)) {
                 dependencies.add(parseReferenceDependency(rawValue, line, offset + 1));
@@ -113,7 +130,31 @@ final class ProjectInput {
                 references.add(new Reference(kind, alias, file, offset + 1));
             }
         }
-        return new Project(name, startup, references, dependencies);
+        return new Project(name, startup, references, dependencies, conditionalConstants);
+    }
+
+    private static void parseConditionalConstants(String value, Map<String, Long> constants) {
+        if (value.isBlank()) {
+            return;
+        }
+        Map<String, Long> env = Vb6Preprocessor.defaultEnvironment();
+        env.putAll(constants);
+        for (String entry : value.split(":")) {
+            int equals = entry.indexOf('=');
+            if (equals <= 0) {
+                continue;
+            }
+            String name = key(entry.substring(0, equals).strip());
+            String expr = entry.substring(equals + 1).strip();
+            if (name.isEmpty() || expr.isEmpty()) {
+                continue;
+            }
+            Long parsed = Vb6Preprocessor.evaluateExpression(expr, env);
+            if (parsed != null) {
+                constants.put(name, parsed);
+                env.put(name, parsed);
+            }
+        }
     }
 
     private static Dependency parseReferenceDependency(String value, String raw, int line) {
