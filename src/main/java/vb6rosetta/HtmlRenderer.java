@@ -26,6 +26,16 @@ final class HtmlRenderer {
             List<DocumentViewerRenderer.Breadcrumb> breadcrumbs,
             List<DocumentViewerRenderer.NavLink> navLinks)
             throws IOException {
+        write(ir, output, breadcrumbs, navLinks, null);
+    }
+
+    void write(
+            ScreenIr ir,
+            Path output,
+            List<DocumentViewerRenderer.Breadcrumb> breadcrumbs,
+            List<DocumentViewerRenderer.NavLink> navLinks,
+            String sourceViewerHref)
+            throws IOException {
         var form = ir.form();
         int width =
                 positiveSize(form.clientWidthTwips(), Math.max(3600, extent(ir.controls(), true)));
@@ -41,6 +51,9 @@ final class HtmlRenderer {
         var model = new LinkedHashMap<String, Object>();
         model.put("caption", form.caption());
         model.put("sourceFile", ir.meta().sourceFile());
+        if (sourceViewerHref != null) {
+            model.put("sourceViewerHref", sourceViewerHref);
+        }
         model.put("breadcrumbs", DocumentViewerRenderer.breadcrumbModels(breadcrumbs));
         model.put(
                 "navLinks",
@@ -359,6 +372,9 @@ final class HtmlRenderer {
         model.put("bounds", itemBounds(control));
         model.put("tabIndex", numberText(control.tabIndex()));
         model.put("line", control.line());
+        if (control.endLine() != null) {
+            model.put("endLine", control.endLine());
+        }
         if (control.dataBinding() != null) {
             var binding = control.dataBinding();
             var bindingModel = new LinkedHashMap<String, Object>();

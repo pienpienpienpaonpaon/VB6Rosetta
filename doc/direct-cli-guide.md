@@ -238,7 +238,7 @@ docker run --rm --network none `
 | `--mode` | 任意 | `hybrid`（既定）/ `strict` / `regex` | コード部の解析モード（画面定義は全モードで専用パーサーを使用）。下表参照。 |
 | `--targets` | 任意 | `html-xp`, `wpf-xaml`, `logic-md` のカンマ区切り | 出力種別。既定値は `.vbp` が 3 種類すべて、`.frm` / `.ctl` が `html-xp`。 |
 | `--include-source` | 任意 | フラグ | ロジック Markdown にモジュールヘッダー・宣言部（プロシージャを含まない `.cls`/`.bas` を含む）と各プロシージャの元コードを掲載します。既定は元ファイルの行番号参照のみ。 |
-| `--export-source` | 任意 | フラグ | 入力ソースを UTF-8・LF に正規化して `source/<stem><元拡張子>` へ出力します。プロジェクト入力時は元バイト列の `.vbp` も `source/project/<ファイル名>` へ出力し、`manifest.json` と `LLM_INDEX.md` に記録します。 |
+| `--export-source` | 任意 | フラグ | 入力ソースを UTF-8・LF に正規化して `source/<stem><元拡張子>` へ出力します。`html-xp` 併用時はハイライト・行番号ジャンプ・サイドバー目次付きの HTML ソースビューア（`source/<stem><元拡張子>.html`）も生成し、画面設計書・`index.html`・ロジック／XAML HTML からリンクします。プロジェクト入力時は元バイト列の `.vbp` も `source/project/<ファイル名>` へ出力し、`manifest.json` と `LLM_INDEX.md` に記録します。 |
 | `--export-assets` | 任意 | フラグ | 画面定義が参照する入力ディレクトリ内の `.frx` / `.ctx` を `migration/resources/<stem>/` に同梱し、32 MiB 以下の対応 StdPicture 画像（JPEG / PNG / GIF / BMP）を個別に抽出します。 |
 | `--version` / `-V` | 任意 | 単独指定 | VB6Rosetta のバージョン（ビルド時に埋め込まれた場合はリビジョン付き）を表示し、終了コード `0` で終了します。 |
 | `--help` | 任意 | 単独指定 | 使用方法を表示し、終了コード `0` で終了します。 |

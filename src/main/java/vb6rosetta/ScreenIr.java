@@ -168,7 +168,8 @@ record ScreenIr(Meta meta, Form form, List<Control> controls, CodeIr code) {
             boolean previewEnabled,
             List<ResourceReference> resourceReferences,
             DataBinding dataBinding,
-            List<PropertyBlock> propertyBlocks) {
+            List<PropertyBlock> propertyBlocks,
+            Integer endLine) {
         Control {
             props = props == null ? Map.of() : Map.copyOf(props);
             resourceProperties =
@@ -209,7 +210,8 @@ record ScreenIr(Meta meta, Form form, List<Control> controls, CodeIr code) {
                     !"0".equals(props.get("enabled")),
                     List.of(),
                     null,
-                    List.of());
+                    List.of(),
+                    null);
         }
 
         String displayName() {

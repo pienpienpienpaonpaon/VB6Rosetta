@@ -35,10 +35,10 @@ final class ProjectGenerator {
                     "viewer.js",
                     "github.min.css",
                     "highlight.min.js",
-                    "highlight-js-LICENSE.txt",
-                    "markdown-it.min.js",
-                    "markdown-it-LICENSE.txt");
-    private static final List<String> LOGIC_ONLY_ASSETS = List.of("hljs-vbnet.min.js");
+                    "highlight-js-LICENSE.txt");
+    private static final List<String> MARKDOWN_ASSETS =
+            List.of("markdown-it.min.js", "markdown-it-LICENSE.txt");
+    private static final List<String> VB_HIGHLIGHT_ASSETS = List.of("hljs-vbnet.min.js");
     private static final List<String> MERMAID_ASSETS =
             List.of("mermaid.min.js", "mermaid-LICENSE.txt");
     private static final List<String> PROJECT_DIAGRAM_ASSETS = List.of("diagram.js");
@@ -344,20 +344,31 @@ final class ProjectGenerator {
         }
 
         Map<String, String> artifacts = new LinkedHashMap<>();
-        if (options.exportSource()) {
-            String originalName = ProjectInput.filename(Path.of(unit.reference().file()));
-            String sourceArtifact = "source/" + stem + extension(originalName);
-            Path sourcePath = outputPath(sourceArtifact);
-            String content =
-                    unit.rawLines().isEmpty() ? "" : String.join("\n", unit.rawLines()) + "\n";
-            Files.writeString(sourcePath, content, StandardCharsets.UTF_8);
-            artifacts.put("source", sourceArtifact);
-            out.println(sourcePath);
-        }
-        List<ScreenIr.Warning> warnings = List.of();
         boolean hasHtml = options.targets().contains(Target.HTML);
         boolean hasXaml = options.targets().contains(Target.XAML);
         boolean hasLogic = options.targets().contains(Target.LOGIC);
+        String sourceFileName = null;
+        String sourceContent = null;
+        String sourceHtmlFileName = null;
+        String sourceViewerHref = null;
+        if (options.exportSource()) {
+            String originalName = ProjectInput.filename(Path.of(unit.reference().file()));
+            sourceFileName = stem + extension(originalName);
+            String sourceArtifact = "source/" + sourceFileName;
+            Path sourcePath = outputPath(sourceArtifact);
+            sourceContent =
+                    unit.rawLines().isEmpty() ? "" : String.join("\n", unit.rawLines()) + "\n";
+            Files.writeString(sourcePath, sourceContent, StandardCharsets.UTF_8);
+            artifacts.put("source", sourceArtifact);
+            out.println(sourcePath);
+            if (hasHtml) {
+                sourceHtmlFileName = sourceFileName + ".html";
+                sourceViewerHref =
+                        "../source/" + DocumentViewerRenderer.encodeFileName(sourceHtmlFileName);
+            }
+        }
+        List<ScreenIr.Warning> warnings = List.of();
+        ScreenIr parsedScreen = null;
         if (unit.screen() != null) {
             ScreenIr screen = unit.screen();
             warnings = screen.meta().warnings();
@@ -376,6 +387,7 @@ final class ProjectGenerator {
             Path irPath = writeJson(ir, enriched, IR_JSON);
             artifacts.put("ir", ir);
             ScreenIr parsed = IR_JSON.readValue(irPath.toFile(), ScreenIr.class);
+            parsedScreen = parsed;
             Map<Integer, XamlRenderer.ControlMapping> xamlMappings = new LinkedHashMap<>();
             if (hasHtml) {
                 String html = "html/" + stem + ".html";
@@ -385,7 +397,8 @@ final class ProjectGenerator {
                                 parsed,
                                 path,
                                 screenBreadcrumbs(projectName, unit.name()),
-                                screenNavLinks(stem, hasLogic, hasXaml));
+                                screenNavLinks(stem, hasLogic, hasXaml, sourceViewerHref),
+                                sourceViewerHref);
                 artifacts.put("html", html);
                 out.println(path);
             }
@@ -406,7 +419,8 @@ final class ProjectGenerator {
                             Files.readString(path),
                             xamlFile,
                             xamlBreadcrumbs(projectName, unit.name(), stem),
-                            xamlNavLinks(stem, hasLogic),
+                            xamlNavLinks(stem, hasLogic, sourceViewerHref),
+                            sourceViewerHref,
                             viewerPath);
                     artifacts.put("xamlHtml", xamlHtml);
                     out.println(viewerPath);
@@ -448,6 +462,21 @@ final class ProjectGenerator {
             writeJson(ir, moduleIr, IR_JSON);
             artifacts.put("ir", ir);
         }
+        if (sourceHtmlFileName != null) {
+            String sourceHtml = "source/" + sourceHtmlFileName;
+            Path sourceHtmlPath = outputPath(sourceHtml);
+            DocumentViewerRenderer.writeSource(
+                    unit.name() + " — 元ソース",
+                    unit.reference().file() + " · " + sourceFileName,
+                    sourceContent,
+                    sourceFileName,
+                    buildSourceMeta(unit, parsedScreen, code),
+                    sourceBreadcrumbs(projectName, unit.name(), stem, parsedScreen != null),
+                    sourceNavLinks(stem, parsedScreen != null, hasLogic, hasXaml),
+                    sourceHtmlPath);
+            artifacts.put("sourceHtml", sourceHtml);
+            out.println(sourceHtmlPath);
+        }
         if (hasLogic) {
             String logicFile = stem + "_logic.md";
             String logic = "logic/" + logicFile;
@@ -471,7 +500,8 @@ final class ProjectGenerator {
                         markdown,
                         logicFile,
                         logicBreadcrumbs(projectName, unit.name(), stem, unit.screen() != null),
-                        logicNavLinks(stem, unit.screen() != null, hasXaml),
+                        logicNavLinks(stem, unit.screen() != null, hasXaml, sourceViewerHref),
+                        sourceViewerHref,
                         viewerPath);
                 artifacts.put("logicHtml", logicHtml);
                 out.println(viewerPath);
@@ -705,7 +735,7 @@ final class ProjectGenerator {
     }
 
     private List<DocumentViewerRenderer.NavLink> screenNavLinks(
-            String stem, boolean hasLogic, boolean hasXaml) {
+            String stem, boolean hasLogic, boolean hasXaml, String sourceViewerHref) {
         var links = new ArrayList<DocumentViewerRenderer.NavLink>();
         if (options.project()) {
             links.add(new DocumentViewerRenderer.NavLink("プロジェクト一覧", "../index.html"));
@@ -725,10 +755,14 @@ final class ProjectGenerator {
                             "../xaml/"
                                     + DocumentViewerRenderer.encodeFileName(stem + ".xaml.html")));
         }
+        if (sourceViewerHref != null) {
+            links.add(new DocumentViewerRenderer.NavLink("元ソース", sourceViewerHref));
+        }
         return links;
     }
 
-    private List<DocumentViewerRenderer.NavLink> xamlNavLinks(String stem, boolean hasLogic) {
+    private List<DocumentViewerRenderer.NavLink> xamlNavLinks(
+            String stem, boolean hasLogic, String sourceViewerHref) {
         var links = new ArrayList<DocumentViewerRenderer.NavLink>();
         if (options.project()) {
             links.add(new DocumentViewerRenderer.NavLink("プロジェクト一覧", "../index.html"));
@@ -745,12 +779,15 @@ final class ProjectGenerator {
                             "../logic/"
                                     + DocumentViewerRenderer.encodeFileName(stem + "_logic.html")));
         }
+        if (sourceViewerHref != null) {
+            links.add(new DocumentViewerRenderer.NavLink("元ソース", sourceViewerHref));
+        }
         links.add(new DocumentViewerRenderer.NavLink("XAML 移植課題", "xaml_migration_report.html"));
         return links;
     }
 
     private List<DocumentViewerRenderer.NavLink> logicNavLinks(
-            String stem, boolean hasScreen, boolean hasXaml) {
+            String stem, boolean hasScreen, boolean hasXaml, String sourceViewerHref) {
         var links = new ArrayList<DocumentViewerRenderer.NavLink>();
         if (options.project()) {
             links.add(new DocumentViewerRenderer.NavLink("プロジェクト一覧", "../index.html"));
@@ -770,18 +807,114 @@ final class ProjectGenerator {
                                                 stem + ".xaml.html")));
             }
         }
+        if (sourceViewerHref != null) {
+            links.add(new DocumentViewerRenderer.NavLink("元ソース", sourceViewerHref));
+        }
         return links;
+    }
+
+    private List<DocumentViewerRenderer.Breadcrumb> sourceBreadcrumbs(
+            String projectName, String unitName, String stem, boolean hasScreen) {
+        var crumbs = new ArrayList<DocumentViewerRenderer.Breadcrumb>();
+        if (options.project()) {
+            crumbs.add(DocumentViewerRenderer.Breadcrumb.link(projectName, "../index.html"));
+        }
+        if (hasScreen) {
+            crumbs.add(
+                    DocumentViewerRenderer.Breadcrumb.link(
+                            unitName,
+                            "../html/" + DocumentViewerRenderer.encodeFileName(stem + ".html")));
+            crumbs.add(DocumentViewerRenderer.Breadcrumb.current("元ソース"));
+        } else {
+            if (options.project()) {
+                crumbs.add(
+                        DocumentViewerRenderer.Breadcrumb.link("画面とモジュール", "../index.html#files"));
+            }
+            crumbs.add(DocumentViewerRenderer.Breadcrumb.current(unitName + "（元ソース）"));
+        }
+        return crumbs;
+    }
+
+    private List<DocumentViewerRenderer.NavLink> sourceNavLinks(
+            String stem, boolean hasScreen, boolean hasLogic, boolean hasXaml) {
+        var links = new ArrayList<DocumentViewerRenderer.NavLink>();
+        if (options.project()) {
+            links.add(new DocumentViewerRenderer.NavLink("プロジェクト一覧", "../index.html"));
+            links.add(new DocumentViewerRenderer.NavLink("画面遷移図", "../index.html#diagram"));
+        }
+        if (hasScreen) {
+            links.add(
+                    new DocumentViewerRenderer.NavLink(
+                            "画面設計書",
+                            "../html/" + DocumentViewerRenderer.encodeFileName(stem + ".html")));
+        }
+        if (hasLogic) {
+            links.add(
+                    new DocumentViewerRenderer.NavLink(
+                            "ロジック仕様書",
+                            "../logic/"
+                                    + DocumentViewerRenderer.encodeFileName(stem + "_logic.html")));
+        }
+        if (hasScreen && hasXaml) {
+            links.add(
+                    new DocumentViewerRenderer.NavLink(
+                            "WPF XAML",
+                            "../xaml/"
+                                    + DocumentViewerRenderer.encodeFileName(stem + ".xaml.html")));
+        }
+        return links;
+    }
+
+    private static DocumentViewerRenderer.SourceMeta buildSourceMeta(
+            Unit unit, ScreenIr parsed, CodeIr code) {
+        var outline = new ArrayList<DocumentViewerRenderer.SourceOutlineItem>();
+        if (parsed != null) {
+            collectControlOutline(parsed.controls(), 0, outline);
+        }
+        for (CodeIr.Procedure proc : code.procedures()) {
+            outline.add(
+                    new DocumentViewerRenderer.SourceOutlineItem(
+                            "procedures",
+                            proc.name(),
+                            proc.event() ? "Event" : proc.kind(),
+                            proc.lineStart(),
+                            proc.lineEnd(),
+                            0));
+        }
+        return new DocumentViewerRenderer.SourceMeta(
+                unit.firstLine(), unit.reference().kind().name(), outline);
+    }
+
+    private static void collectControlOutline(
+            List<ScreenIr.Control> controls,
+            int depth,
+            List<DocumentViewerRenderer.SourceOutlineItem> outline) {
+        for (ScreenIr.Control control : controls) {
+            outline.add(
+                    new DocumentViewerRenderer.SourceOutlineItem(
+                            "controls",
+                            control.displayName(),
+                            control.type(),
+                            control.line(),
+                            control.endLine(),
+                            Math.min(depth, 3)));
+            collectControlOutline(control.children(), depth + 1, outline);
+        }
     }
 
     private void copyAssets(boolean includeDiagram) throws IOException {
         copyAssetList(BASE_ASSETS);
         boolean hasLogic = options.targets().contains(Target.LOGIC);
         boolean hasXaml = options.targets().contains(Target.XAML);
-        if (hasLogic || hasXaml) {
+        boolean hasSource = options.exportSource();
+        if (hasLogic || hasXaml || hasSource) {
             copyAssetList(VIEWER_COMMON_ASSETS);
         }
-        if (hasLogic) {
-            copyAssetList(LOGIC_ONLY_ASSETS);
+        if (hasLogic || hasXaml) {
+            copyAssetList(MARKDOWN_ASSETS);
+        }
+        if (hasLogic || hasSource) {
+            copyAssetList(VB_HIGHLIGHT_ASSETS);
         }
         if (hasLogic || includeDiagram) {
             copyAssetList(MERMAID_ASSETS);

@@ -295,6 +295,10 @@ class ProjectGeneratorTest {
         for (String key : List.of("logicHtml", "xamlHtml")) {
             assertTrue(report.path("files").toString().contains(key), key);
         }
+        assertFalse(report.path("files").toString().contains("sourceHtml"));
+        assertFalse(detailHtml.contains("source-line-link"));
+        assertFalse(detailHtml.contains("元ソース"));
+        assertFalse(index.contains("source-line-link"));
         for (String asset :
                 List.of(
                         "xp.css",
@@ -580,7 +584,32 @@ class ProjectGeneratorTest {
             String text = Files.readString(exported, StandardCharsets.UTF_8);
             assertFalse(text.contains("\r"), rel);
             assertTrue(text.endsWith("\n"), rel);
+            assertTrue(Files.isRegularFile(output.resolve(rel + ".html")), rel + ".html");
         }
+        String indexHtml = Files.readString(output.resolve("index.html"));
+        assertTrue(indexHtml.contains("<a href=\"source/frmSales.frm.html\">ソース</a>"));
+        assertTrue(indexHtml.contains("<a href=\"source/Main.bas.html\">ソース</a>"));
+        assertTrue(indexHtml.contains("<a href=\"source/Payment.cls.html\">ソース</a>"));
+        assertTrue(
+                indexHtml.contains(
+                        "<a class=\"source-line-link\" href=\"source/Main.bas.html#L3\">L3</a>"));
+        String salesHtml = Files.readString(output.resolve("html/frmSales.html"));
+        assertTrue(salesHtml.contains("<a href=\"../source/frmSales.frm.html\">元ソース</a>"));
+        String salesLogicHtml = Files.readString(output.resolve("logic/frmSales_logic.html"));
+        assertTrue(salesLogicHtml.contains("data-source-href=\"../source/frmSales.frm.html\""));
+        assertTrue(salesLogicHtml.contains("<a href=\"../source/frmSales.frm.html\">元ソース</a>"));
+        String salesXamlHtml = Files.readString(output.resolve("xaml/frmSales.xaml.html"));
+        assertTrue(salesXamlHtml.contains("data-source-href=\"../source/frmSales.frm.html\""));
+        assertTrue(salesXamlHtml.contains("<a href=\"../source/frmSales.frm.html\">元ソース</a>"));
+        String salesSourceHtml = Files.readString(output.resolve("source/frmSales.frm.html"));
+        assertTrue(salesSourceHtml.contains("data-viewer=\"source\""));
+        assertTrue(salesSourceHtml.contains("<a href=\"../html/frmSales.html\">画面設計書</a>"));
+        assertTrue(
+                salesSourceHtml.contains("<a href=\"../logic/frmSales_logic.html\">ロジック仕様書</a>"));
+        assertTrue(salesSourceHtml.contains("<a href=\"../xaml/frmSales.xaml.html\">WPF XAML</a>"));
+        String mainSourceHtml = Files.readString(output.resolve("source/Main.bas.html"));
+        assertTrue(mainSourceHtml.contains("../index.html#files"));
+        assertTrue(mainSourceHtml.contains("<a href=\"../logic/Main_logic.html\">ロジック仕様書</a>"));
         assertEquals(
                 frmText.replace("\r\n", "\n"),
                 Files.readString(output.resolve("source/frmSales.frm"), StandardCharsets.UTF_8));
@@ -620,6 +649,15 @@ class ProjectGeneratorTest {
                         .findFirst()
                         .orElseThrow()
                         .at("/artifacts/source")
+                        .asText());
+        assertEquals(
+                "source/frmSales.frm.html",
+                report.path("files")
+                        .valueStream()
+                        .filter(file -> "frmSales.frm".equals(file.path("sourceFile").asText()))
+                        .findFirst()
+                        .orElseThrow()
+                        .at("/artifacts/sourceHtml")
                         .asText());
 
         String index = Files.readString(output.resolve("LLM_INDEX.md"));

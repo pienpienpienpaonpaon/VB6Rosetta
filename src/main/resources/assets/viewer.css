@@ -160,6 +160,61 @@
   background: #fef3c7;
 }
 
+.doc-toc .toc-section-title {
+  margin-top: 0.9rem;
+}
+
+.doc-toc .toc-group {
+  margin-bottom: 0.35rem;
+}
+
+.doc-toc li.toc-depth-1 {
+  padding-left: 0.65rem;
+}
+
+.doc-toc li.toc-depth-2 {
+  padding-left: 1.3rem;
+}
+
+.doc-toc li.toc-depth-3 {
+  padding-left: 1.95rem;
+}
+
+.doc-toc .toc-line-badge {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0 0.3rem;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: #1e40af;
+  background: #eff6ff;
+}
+
+.doc-toc .toc-item-detail {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+}
+
+.source-line-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #1d4ed8;
+  text-decoration: none;
+}
+
+.source-line-link:hover {
+  text-decoration: underline;
+}
+
 .doc-card {
   max-width: none;
   margin: 0;
@@ -436,15 +491,36 @@
   scroll-margin-top: 4rem;
 }
 
-.xaml-code tr:target {
+.xaml-code tr:target,
+.xaml-code tr.is-selected {
   background: #dbeafe;
+}
+
+.xaml-code tr.is-selected .line-no {
+  background: #bfdbfe;
+  border-left-color: #2563eb;
+  color: #1e3a8a;
+  font-weight: 600;
+}
+
+.xaml-code tr.is-selected-start td {
+  box-shadow: inset 0 1px 0 #93c5fd;
+}
+
+.xaml-code tr.is-selected-end td {
+  box-shadow: inset 0 -1px 0 #93c5fd;
+}
+
+.xaml-code tr.source-code-start td {
+  border-top: 2px solid #94a3b8;
 }
 
 .xaml-code tr.xaml-todo-line {
   background: #fffbeb;
 }
 
-.xaml-code tr.xaml-todo-line:target {
+.xaml-code tr.xaml-todo-line:target,
+.xaml-code tr.xaml-todo-line.is-selected {
   background: #fef08a;
 }
 

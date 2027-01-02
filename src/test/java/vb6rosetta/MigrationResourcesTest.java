@@ -111,7 +111,8 @@ class MigrationResourcesTest {
                         true,
                         refs.subList(1, refs.size()),
                         null,
-                        List.of());
+                        List.of(),
+                        null);
         ScreenIr screen = new ScreenIr(new Meta("Form1.frm", List.of()), irForm, List.of(child));
 
         List<MigrationResources.Entry> entries =
