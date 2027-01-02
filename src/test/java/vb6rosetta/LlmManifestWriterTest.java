@@ -285,6 +285,7 @@ class LlmManifestWriterTest {
         Path manifestPath = LlmManifestWriter.writeManifest(temp, report, Map.of());
         JsonNode json = JSON.readTree(manifestPath.toFile());
         assertEquals("1.0", json.path("schemaVersion").asText());
+        assertEquals(AppVersion.version(), json.path("toolVersion").asText());
         assertTrue(json.path("crossReferences").isMissingNode());
         assertTrue(json.at("/files/0/caption").isMissingNode());
         assertTrue(json.at("/transitions/0/targetFile").isMissingNode());
@@ -305,6 +306,7 @@ class LlmManifestWriterTest {
                         new CrossReferenceAnalyzer.CrossReferences(
                                 List.of(), List.of(), List.of()));
         String md = Files.readString(indexPath);
+        assertTrue(md.contains("- 生成ツール: `VB6Rosetta " + AppVersion.version() + "`"));
         assertFalse(md.contains("起動起点:"));
         assertTrue(md.contains("[transitions.md](transitions.md)"));
         assertTrue(md.contains("[cross_references.md](cross_references.md)"));

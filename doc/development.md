@@ -45,14 +45,61 @@ mvn --batch-mode -DskipTests package
 
 ## CI（GitHub Actions）
 
-リポジトリには 2 つの GitHub Actions ワークフローがあります。
+リポジトリには 3 つの GitHub Actions ワークフローがあります。
 
 - [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — `master` への push / pull request および手動実行（`workflow_dispatch`）で実行します。
   - `java-lint`: `maven:3.9.13-eclipse-temurin-21-noble` コンテナで Enforcer（`validate`）、Spotless、Checkstyle、`javac -Xlint:all -Werror`、SpotBugs を検査。失敗時は Checkstyle / SpotBugs の XML レポートをアップロード。
   - `java-test`: 同コンテナで JUnit 5 単体テストと JaCoCo カバレッジ閾値（行 95% / 分岐 85%）を検査（Spotless / Checkstyle / SpotBugs はスキップ）。サマリーを Job Summary に出力し、Surefire / JaCoCo のレポートを保存。
-  - `repo-lint`: `actionlint`（`shellcheck` 自動連携）、Hadolint（`Dockerfile`）、カスタム JS（`*.min.js` 以外）の `node --check`、JSON / XML 設定ファイルの妥当性検証、`scripts/*.ps1` の PowerShell 構文検査を実行。
-  - `docker-smoke`: `java-lint` / `java-test` 成功後に Docker イメージをビルドし、`--network none`・入力 `:ro` マウントで `--help` および `src/test/resources/frmSample.frm` の変換・出力検証（JSON / XML 妥当性を含む）を実行。
+  - `repo-lint`: `actionlint`（`shellcheck` 自動連携）、Hadolint（`Dockerfile`）、カスタム JS（`*.min.js` 以外）の `node --check`、JSON / XML 設定ファイルの妥当性検証、`scripts/*.ps1` の PowerShell 構文検査、`pom.xml` / `Dockerfile` / `CHANGELOG.md` のバージョン整合検査を実行。
+  - `docker-smoke`: `java-lint` / `java-test` 成功後に Docker イメージをビルドし、OCI ラベル、`--network none`・入力 `:ro` マウントでの `--version` / `--help` および `src/test/resources/frmSample.frm` の変換・出力検証（`toolVersion` および JSON / XML 妥当性を含む）を実行。
+- [`.github/workflows/release.yml`](../.github/workflows/release.yml) — バージョンタグ（`v*`）の push および手動実行（`workflow_dispatch`）で実行します。バージョン整合チェック（タグ・`pom.xml`・`Dockerfile`・`CHANGELOG.md`）、JAR ビルドと SHA-256 チェックサム生成、Docker イメージの OCI ラベルおよびオフライン動作検証、GitHub Release の公開（`CHANGELOG.md` から該当版のリリースノートを自動抽出）を行います。
 - [`.github/workflows/public-samples.yml`](../.github/workflows/public-samples.yml) — 外部リポジトリの取得を伴う公開 VB6 サンプル回帰テストのため、手動実行（`workflow_dispatch`）専用に分離しています。`scripts/Get-PublicSamples.ps1`、`PublicSampleTest`、Docker イメージビルド、`scripts/Test-PublicSamples.ps1` を順に実行します。
+
+## バージョン管理とリリース手順
+
+VB6Rosetta 自体のバージョンは [Semantic Versioning 2.0.0](https://semver.org/) に従い、`pom.xml` の `<version>` を単一情報源（Single Source of Truth）として管理します。
+
+- **アプリ内への埋め込み**: Maven のリソースフィルタリングで `vb6rosetta-version.properties` を生成し、同時に JAR マニフェストへ `Implementation-Version` と `Implementation-Revision` を記録します。実行時は `AppVersion` クラスがこれらを読み取り、CLI の `--version` / `-V` や各成果物へ出力します。
+- **リビジョン指定ビルド**: ローカルや CI で短縮コミット SHA 等を埋め込む場合は、以下のように指定します（Windows PowerShell 5.1 では `-D...` 引数を引用符で囲みます）。
+
+  ```powershell
+  # Maven（Windows PowerShell 5.1）
+  mvn --batch-mode -DskipTests "-Dapp.revision=<short-sha>" package
+
+  # Docker
+  docker build --load `
+    --build-arg APP_VERSION=<version> `
+    --build-arg APP_REVISION=<short-sha> `
+    --tag vb6rosetta:<version> .
+  ```
+
+  ```bash
+  # Maven（Bash）
+  mvn --batch-mode -DskipTests -Dapp.revision=<short-sha> package
+
+  # Docker（Bash）
+  docker build --load \
+    --build-arg APP_VERSION=<version> \
+    --build-arg APP_REVISION=<short-sha> \
+    --tag vb6rosetta:<version> .
+  ```
+
+- **出力の決定性**: 生成成果物には `toolVersion`（および HTML の `<meta name="generator">` とフッター）のみを記録し、ビルド時刻などの非決定的な値は含めません。
+
+### リリースチェックリスト
+
+1. `pom.xml` の `<version>` を `X.Y.Z` に更新する。
+2. `Dockerfile` の `ARG APP_VERSION` の既定値を `X.Y.Z` に更新する。
+3. [CHANGELOG.md](../CHANGELOG.md) に `## [X.Y.Z] - YYYY-MM-DD` セクションを追加し、変更内容を整理する。
+4. 変更をコミットして `master` へ push し、CI（`ci.yml`）の成功を確認する。
+5. タグ `vX.Y.Z` を作成して push する。
+
+   ```bash
+   git tag -a vX.Y.Z -m "Release vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
+6. `.github/workflows/release.yml` が自動実行され、整合チェック・JAR と SHA-256 の生成・Docker 検証・GitHub Release の公開が完了したことを確認する。
 
 ## VB6 サンプルの回帰テスト
 

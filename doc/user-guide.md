@@ -24,16 +24,18 @@ VB6Rosetta を使って VB6 プロジェクトや単体フォームを解析・�
 ```powershell
 # Windows PowerShell
 docker build --load --tag vb6rosetta:latest .
+docker run --rm --network none vb6rosetta:latest --version
 docker run --rm --network none vb6rosetta:latest --help
 ```
 
 ```bash
 # macOS / Linux (Bash)
 docker build --load --tag vb6rosetta:latest .
+docker run --rm --network none vb6rosetta:latest --version
 docker run --rm --network none vb6rosetta:latest --help
 ```
 
-ヘルプ（`Usage: vb6rosetta ...`）が表示され、終了コード `0` で終了すれば準備完了です。
+バージョン情報とヘルプ（`Usage: vb6rosetta ...`）が表示され、いずれも終了コード `0` で終了すれば準備完了です。
 
 ### 2.2 補足: ビルド済み JAR を直接実行する
 
@@ -49,6 +51,7 @@ Java 21 が導入されている環境では、ビルド済み Fat JAR（`vb6ros
 2. **動作確認**:
 
    ```powershell
+   java -jar target/vb6rosetta.jar --version
    java -jar target/vb6rosetta.jar --help
    ```
 
@@ -235,6 +238,7 @@ docker run --rm --network none `
 | `--include-source` | 任意 | フラグ | ロジック Markdown にモジュールヘッダー・宣言部（プロシージャを含まない `.cls`/`.bas` を含む）と各プロシージャの元コードを掲載します。既定は元ファイルの行番号参照のみ。 |
 | `--export-source` | 任意 | フラグ | 入力ソースを UTF-8・LF に正規化して `source/<stem><元拡張子>` へ出力します。プロジェクト入力時は元バイト列の `.vbp` も `source/project/<ファイル名>` へ出力し、`manifest.json` と `LLM_INDEX.md` に記録します。 |
 | `--export-assets` | 任意 | フラグ | 画面定義が参照する入力ディレクトリ内の `.frx` / `.ctx` を `migration/resources/<stem>/` に同梱し、32 MiB 以下の対応 StdPicture 画像（JPEG / PNG / GIF / BMP）を個別に抽出します。 |
+| `--version` / `-V` | 任意 | 単独指定 | VB6Rosetta のバージョン（ビルド時に埋め込まれた場合はリビジョン付き）を表示し、終了コード `0` で終了します。 |
 | `--help` | 任意 | 単独指定 | 使用方法を表示し、終了コード `0` で終了します。 |
 
 ### 解析モード（`--mode`）の違い

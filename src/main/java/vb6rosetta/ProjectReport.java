@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 record ProjectReport(
+        String toolVersion,
         String input,
         String projectName,
         String startup,
@@ -32,8 +33,34 @@ record ProjectReport(
             Summary summary,
             List<FileResult> files,
             List<MdiRelationship> mdiRelationships,
+            List<Transition> transitions,
+            List<ProjectInput.Dependency> dependencies) {
+        this(
+                AppVersion.version(),
+                input,
+                projectName,
+                startup,
+                mode,
+                encoding,
+                summary,
+                files,
+                mdiRelationships,
+                transitions,
+                dependencies);
+    }
+
+    ProjectReport(
+            String input,
+            String projectName,
+            String startup,
+            String mode,
+            String encoding,
+            Summary summary,
+            List<FileResult> files,
+            List<MdiRelationship> mdiRelationships,
             List<Transition> transitions) {
         this(
+                AppVersion.version(),
                 input,
                 projectName,
                 startup,

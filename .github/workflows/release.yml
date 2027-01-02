@@ -1,0 +1,353 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to validate (e.g., v0.1.0). Defaults to v<pom.xml version>."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-version:
+    name: Verify Version & Extract Release Notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      short_sha: ${{ steps.version.outputs.short_sha }}
+      build_date: ${{ steps.version.outputs.build_date }}
+      vcs_url: ${{ steps.version.outputs.vcs_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify version metadata and extract CHANGELOG section
+        id: version
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timezone
+          import os
+          import pathlib
+          import re
+          import xml.etree.ElementTree as ET
+
+          pom_root = ET.parse("pom.xml").getroot()
+          ns = {"m": pom_root.tag.split("}")[0].lstrip("{")} if pom_root.tag.startswith("{") else {}
+          version_el = pom_root.find("m:version", ns) if ns else pom_root.find("version")
+          if version_el is None or not version_el.text or not version_el.text.strip():
+              raise SystemExit("ERROR: Missing <version> in pom.xml")
+          pom_version = version_el.text.strip()
+
+          event_name = os.environ.get("EVENT_NAME", "")
+          ref_name = os.environ.get("REF_NAME", "").strip()
+          input_tag = os.environ.get("INPUT_TAG", "").strip()
+
+          if event_name == "workflow_dispatch":
+              tag = input_tag if input_tag else f"v{pom_version}"
+          else:
+              tag = ref_name
+
+          if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", tag):
+              raise SystemExit(f"ERROR: Invalid release tag format: {tag!r}")
+
+          version = tag[1:]
+          if pom_version != version:
+              raise SystemExit(
+                  f"ERROR: pom.xml version ({pom_version}) does not match tag version ({version})"
+              )
+
+          dockerfile_text = pathlib.Path("Dockerfile").read_text(encoding="utf-8")
+          matches = re.findall(r"^ARG\s+APP_VERSION=([^\s]+)\s*$", dockerfile_text, re.MULTILINE)
+          if not matches:
+              raise SystemExit("ERROR: Missing ARG APP_VERSION=... in Dockerfile")
+          for raw_version in matches:
+              docker_version = raw_version.strip().strip("\"'")
+              if docker_version != version:
+                  raise SystemExit(
+                      f"ERROR: Dockerfile APP_VERSION ({docker_version}) does not match tag version ({version})"
+                  )
+
+          changelog_path = pathlib.Path("CHANGELOG.md")
+          if not changelog_path.is_file():
+              raise SystemExit("ERROR: Missing CHANGELOG.md")
+          changelog_text = changelog_path.read_text(encoding="utf-8")
+          heading_re = re.compile(rf"^## \[{re.escape(version)}\](?:\s.*)?$", re.MULTILINE)
+          heading_match = heading_re.search(changelog_text)
+          if heading_match is None:
+              raise SystemExit(f"ERROR: CHANGELOG.md is missing section '## [{version}]'")
+
+          section_start = heading_match.end()
+          next_heading = re.search(r"^## ", changelog_text[section_start:], re.MULTILINE)
+          section_end = section_start + next_heading.start() if next_heading else len(changelog_text)
+          notes_body = changelog_text[section_start:section_end].strip()
+          if not notes_body:
+              raise SystemExit(f"ERROR: CHANGELOG.md section '## [{version}]' is empty")
+
+          pathlib.Path("release-notes.md").write_text(f"{notes_body}\n", encoding="utf-8", newline="\n")
+
+          prerelease = "true" if "-" in version else "false"
+          short_sha = os.environ["GITHUB_SHA"][:7]
+          build_date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          vcs_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+
+          output_path = pathlib.Path(os.environ["GITHUB_OUTPUT"])
+          with output_path.open("a", encoding="utf-8", newline="\n") as fh:
+              fh.write(f"tag={tag}\n")
+              fh.write(f"version={version}\n")
+              fh.write(f"prerelease={prerelease}\n")
+              fh.write(f"short_sha={short_sha}\n")
+              fh.write(f"build_date={build_date}\n")
+              fh.write(f"vcs_url={vcs_url}\n")
+
+          print(f"OK verified release {tag} (version={version}, prerelease={prerelease}, sha={short_sha})")
+          PY
+
+      - name: Upload release notes artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  build-jar:
+    name: Build & Verify Release JAR
+    needs: verify-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: maven:3.9.13-eclipse-temurin-21-noble
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - name: Build and verify JAR with Maven
+        shell: bash
+        env:
+          SHORT_SHA: ${{ needs.verify-version.outputs.short_sha }}
+        run: >-
+          mvn --batch-mode --no-transfer-progress
+          -Dmaven.repo.local="$HOME/.m2/repository"
+          "-Dapp.revision=${SHORT_SHA}"
+          verify
+
+      - name: Verify JAR --version and prepare distribution files
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          SHORT_SHA: ${{ needs.verify-version.outputs.short_sha }}
+        run: |
+          cli_version="$(java -jar target/vb6rosetta.jar --version)"
+          expected_cli_version="vb6rosetta ${VERSION} (${SHORT_SHA})"
+          if [[ "$cli_version" != "$expected_cli_version" ]]; then
+            echo "JAR --version mismatch: expected '${expected_cli_version}', got '${cli_version}'" >&2
+            exit 1
+          fi
+          echo "OK JAR --version: ${cli_version}"
+
+          mkdir -p dist
+          jar_name="vb6rosetta-${VERSION}.jar"
+          cp target/vb6rosetta.jar "dist/${jar_name}"
+          (
+            cd dist
+            sha256sum "$jar_name" > "${jar_name}.sha256"
+            sha256sum --check "${jar_name}.sha256"
+          )
+
+      - name: Upload release JAR artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-jar
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  verify-docker:
+    name: Build & Verify Release Docker Image
+    needs: verify-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: vb6rosetta:${{ needs.verify-version.outputs.version }}
+          build-args: |
+            APP_VERSION=${{ needs.verify-version.outputs.version }}
+            APP_REVISION=${{ needs.verify-version.outputs.short_sha }}
+            BUILD_DATE=${{ needs.verify-version.outputs.build_date }}
+            VCS_URL=${{ needs.verify-version.outputs.vcs_url }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Verify OCI label, --version, and offline CLI conversion
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          SHORT_SHA: ${{ needs.verify-version.outputs.short_sha }}
+        run: |
+          image="vb6rosetta:${VERSION}"
+          label_version="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image")"
+          if [[ "$label_version" != "$VERSION" ]]; then
+            echo "OCI version label mismatch: expected '${VERSION}', got '${label_version}'" >&2
+            exit 1
+          fi
+          echo "OK OCI label org.opencontainers.image.version: ${label_version}"
+
+          cli_version="$(docker run --rm --network none "$image" --version)"
+          expected_cli_version="vb6rosetta ${VERSION} (${SHORT_SHA})"
+          if [[ "$cli_version" != "$expected_cli_version" ]]; then
+            echo "CLI --version mismatch: expected '${expected_cli_version}', got '${cli_version}'" >&2
+            exit 1
+          fi
+          echo "OK CLI --version: ${cli_version}"
+
+          smoke_out="${RUNNER_TEMP}/release-smoke-out"
+          mkdir -p "$smoke_out"
+          docker run --rm --network none \
+            --mount "type=bind,source=${PWD}/src/test/resources,target=/workspace/in,readonly" \
+            --mount "type=bind,source=${smoke_out},target=/workspace/out" \
+            "$image" \
+            --input /workspace/in/frmSample.frm \
+            --output /workspace/out \
+            --encoding utf-8 \
+            --targets html-xp,wpf-xaml,logic-md
+
+          python3 - "$smoke_out" "$VERSION" <<'PY'
+          import json
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          out_dir = pathlib.Path(sys.argv[1])
+          expected_version = sys.argv[2]
+
+          ir_path = out_dir / "ir" / "frmSample.ir.json"
+          with ir_path.open("r", encoding="utf-8") as fh:
+              ir_data = json.load(fh)
+          ir_version = ir_data.get("meta", {}).get("toolVersion")
+          if ir_version != expected_version:
+              raise SystemExit(
+                  f"ERROR: {ir_path} meta.toolVersion ({ir_version!r}) != {expected_version!r}"
+              )
+          print(f"OK JSON: {ir_path} (meta.toolVersion={ir_version})")
+
+          report_path = out_dir / "report.json"
+          with report_path.open("r", encoding="utf-8") as fh:
+              report_data = json.load(fh)
+          report_version = report_data.get("toolVersion")
+          if report_version != expected_version:
+              raise SystemExit(
+                  f"ERROR: {report_path} toolVersion ({report_version!r}) != {expected_version!r}"
+              )
+          print(f"OK JSON: {report_path} (toolVersion={report_version})")
+
+          manifest_path = out_dir / "manifest.json"
+          with manifest_path.open("r", encoding="utf-8") as fh:
+              manifest_data = json.load(fh)
+          manifest_version = manifest_data.get("toolVersion")
+          if manifest_version != expected_version:
+              raise SystemExit(
+                  f"ERROR: {manifest_path} toolVersion ({manifest_version!r}) != {expected_version!r}"
+              )
+          print(f"OK JSON: {manifest_path} (toolVersion={manifest_version})")
+
+          html_path = out_dir / "html" / "frmSample.html"
+          html_text = html_path.read_text(encoding="utf-8")
+          for needle in (f"VB6Rosetta {expected_version}", f"v{expected_version}"):
+              if needle not in html_text:
+                  raise SystemExit(f"ERROR: {html_path} missing expected string: {needle!r}")
+          print(f"OK HTML version markers: {html_path}")
+
+          xaml_path = out_dir / "xaml" / "frmSample.xaml"
+          ET.parse(xaml_path)
+          print(f"OK XML: {xaml_path}")
+          PY
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - verify-version
+      - build-jar
+      - verify-docker
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release notes artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: release-notes
+
+      - name: Download release JAR artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: release-jar
+          path: release-jar
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify-version.outputs.tag }}
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          PRERELEASE: ${{ needs.verify-version.outputs.prerelease }}
+        run: |
+          args=(
+            "$TAG"
+            "release-jar/vb6rosetta-${VERSION}.jar"
+            "release-jar/vb6rosetta-${VERSION}.jar.sha256"
+            --verify-tag
+            --title "VB6Rosetta ${TAG}"
+            --notes-file release-notes/release-notes.md
+          )
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "${args[@]}"

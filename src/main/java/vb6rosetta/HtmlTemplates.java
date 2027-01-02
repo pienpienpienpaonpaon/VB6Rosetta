@@ -10,6 +10,7 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -20,9 +21,11 @@ final class HtmlTemplates {
 
     static Path write(String templateName, Map<String, Object> model, Path output)
             throws IOException {
+        var templateModel = new LinkedHashMap<>(model);
+        templateModel.putIfAbsent("toolVersion", AppVersion.version());
         var page = new StringWriter();
         try {
-            CONFIGURATION.getTemplate(templateName).process(model, page);
+            CONFIGURATION.getTemplate(templateName).process(templateModel, page);
         } catch (TemplateException error) {
             throw new IOException("HTML template failed: " + templateName, error);
         }

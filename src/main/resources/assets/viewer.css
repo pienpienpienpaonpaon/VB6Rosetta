@@ -504,6 +504,11 @@
   }
 }
 
+.doc-shell .page-footer {
+  max-width: none;
+  padding: 0.75rem 0 0;
+}
+
 @media print {
   :root {
     background: #ffffff;

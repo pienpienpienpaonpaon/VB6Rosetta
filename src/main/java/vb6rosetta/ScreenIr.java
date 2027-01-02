@@ -15,13 +15,21 @@ record ScreenIr(Meta meta, Form form, List<Control> controls, CodeIr code) {
     }
 
     record Meta(
-            String sourceFile, List<Warning> warnings, String parseMode, String codeParseEngine) {
+            String sourceFile,
+            List<Warning> warnings,
+            String parseMode,
+            String codeParseEngine,
+            String toolVersion) {
         Meta {
             warnings = warnings == null ? List.of() : List.copyOf(warnings);
         }
 
+        Meta(String sourceFile, List<Warning> warnings, String parseMode, String codeParseEngine) {
+            this(sourceFile, warnings, parseMode, codeParseEngine, null);
+        }
+
         Meta(String sourceFile, List<Warning> warnings) {
-            this(sourceFile, warnings, null, null);
+            this(sourceFile, warnings, null, null, null);
         }
     }
 

@@ -20,6 +20,7 @@ public final class Vb6Rosetta {
                               [--targets html-xp,wpf-xaml,logic-md] [--include-source]
                               [--export-source] [--export-assets]
                    vb6rosetta --help
+                   vb6rosetta --version
             """;
 
     public static void main(String[] args) {
@@ -32,6 +33,10 @@ public final class Vb6Rosetta {
     static int run(String[] args, PrintStream out, PrintStream err) {
         if (args.length == 1 && "--help".equals(args[0])) {
             out.print(USAGE);
+            return 0;
+        }
+        if (args.length == 1 && ("--version".equals(args[0]) || "-V".equals(args[0]))) {
+            out.println(AppVersion.cliLine());
             return 0;
         }
         Options options;

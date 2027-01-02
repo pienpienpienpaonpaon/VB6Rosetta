@@ -218,6 +218,7 @@ jobs:
           python3 - <<'PY'
           import json
           import pathlib
+          import re
           import xml.etree.ElementTree as ET
 
           json_files = [pathlib.Path("scripts/public-samples.json")]
@@ -234,6 +235,41 @@ jobs:
           for path in xml_files:
               ET.parse(path)
               print(f"OK XML: {path}")
+
+          pom_root = ET.parse("pom.xml").getroot()
+          ns = {"m": pom_root.tag.split("}")[0].lstrip("{")} if pom_root.tag.startswith("{") else {}
+          version_el = pom_root.find("m:version", ns) if ns else pom_root.find("version")
+          if version_el is None or not version_el.text or not version_el.text.strip():
+              raise SystemExit("ERROR: Missing <version> in pom.xml")
+          pom_version = version_el.text.strip()
+          print(f"OK pom.xml version: {pom_version}")
+
+          dockerfile_text = pathlib.Path("Dockerfile").read_text(encoding="utf-8")
+          matches = re.findall(r"^ARG\s+APP_VERSION=([^\s]+)\s*$", dockerfile_text, re.MULTILINE)
+          if not matches:
+              raise SystemExit("ERROR: Missing ARG APP_VERSION=... in Dockerfile")
+          for raw_version in matches:
+              docker_version = raw_version.strip().strip("\"'")
+              if docker_version != pom_version:
+                  raise SystemExit(
+                      f"ERROR: Dockerfile APP_VERSION ({docker_version}) != pom.xml version ({pom_version})"
+                  )
+          print(f"OK Dockerfile APP_VERSION: {pom_version}")
+
+          changelog_path = pathlib.Path("CHANGELOG.md")
+          if not changelog_path.is_file():
+              raise SystemExit("ERROR: Missing CHANGELOG.md")
+          changelog_text = changelog_path.read_text(encoding="utf-8")
+          has_version = (
+              re.search(rf"^## \[{re.escape(pom_version)}\](?:\s|$)", changelog_text, re.MULTILINE)
+              is not None
+          )
+          has_unreleased = re.search(r"^## \[Unreleased\](?:\s|$)", changelog_text, re.MULTILINE) is not None
+          if not (has_version or has_unreleased):
+              raise SystemExit(
+                  f"ERROR: CHANGELOG.md must contain '## [{pom_version}]' or '## [Unreleased]'"
+              )
+          print(f"OK CHANGELOG.md entry check (version={has_version}, unreleased={has_unreleased})")
           PY
 
       - name: Syntax-check PowerShell scripts
@@ -274,6 +310,31 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
+      - name: Resolve version metadata
+        id: meta
+        shell: bash
+        run: |
+          app_version="$(python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("pom.xml").getroot()
+          ns = {"m": root.tag.split("}")[0].lstrip("{")} if root.tag.startswith("{") else {}
+          version_el = root.find("m:version", ns) if ns else root.find("version")
+          if version_el is None or not version_el.text or not version_el.text.strip():
+              raise SystemExit("Missing <version> in pom.xml")
+          print(version_el.text.strip())
+          PY
+          )"
+          app_revision="${GITHUB_SHA:0:7}"
+          build_date="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          vcs_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          {
+            echo "version=${app_version}"
+            echo "revision=${app_revision}"
+            echo "build_date=${build_date}"
+            echo "vcs_url=${vcs_url}"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build Docker image
         uses: docker/build-push-action@v7
         with:
@@ -281,11 +342,35 @@ jobs:
           push: false
           load: true
           tags: vb6rosetta:ci
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.version }}
+            APP_REVISION=${{ steps.meta.outputs.revision }}
+            BUILD_DATE=${{ steps.meta.outputs.build_date }}
+            VCS_URL=${{ steps.meta.outputs.vcs_url }}
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
 
       - name: Run offline CLI smoke test (--network none)
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          APP_REVISION: ${{ steps.meta.outputs.revision }}
         run: |
+          label_version="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' vb6rosetta:ci)"
+          if [[ "$label_version" != "$APP_VERSION" ]]; then
+            echo "OCI version label mismatch: expected '${APP_VERSION}', got '${label_version}'" >&2
+            exit 1
+          fi
+          echo "OK OCI label org.opencontainers.image.version: ${label_version}"
+
+          cli_version="$(docker run --rm --network none vb6rosetta:ci --version)"
+          expected_cli_version="vb6rosetta ${APP_VERSION} (${APP_REVISION})"
+          if [[ "$cli_version" != "$expected_cli_version" ]]; then
+            echo "CLI --version mismatch: expected '${expected_cli_version}', got '${cli_version}'" >&2
+            exit 1
+          fi
+          echo "OK CLI --version: ${cli_version}"
+
           docker run --rm --network none vb6rosetta:ci --help
           smoke_out="${RUNNER_TEMP}/smoke-out"
           mkdir -p "$smoke_out"
@@ -313,17 +398,51 @@ jobs:
               exit 1
             fi
           done
-          python3 - "$smoke_out" <<'PY'
+          python3 - "$smoke_out" "$APP_VERSION" <<'PY'
           import json
           import pathlib
           import sys
           import xml.etree.ElementTree as ET
 
           out_dir = pathlib.Path(sys.argv[1])
+          expected_version = sys.argv[2]
+
           ir_path = out_dir / "ir" / "frmSample.ir.json"
           with ir_path.open("r", encoding="utf-8") as fh:
-              json.load(fh)
-          print(f"OK JSON: {ir_path}")
+              ir_data = json.load(fh)
+          ir_version = ir_data.get("meta", {}).get("toolVersion")
+          if ir_version != expected_version:
+              raise SystemExit(
+                  f"ERROR: {ir_path} meta.toolVersion ({ir_version!r}) != {expected_version!r}"
+              )
+          print(f"OK JSON: {ir_path} (meta.toolVersion={ir_version})")
+
+          report_path = out_dir / "report.json"
+          with report_path.open("r", encoding="utf-8") as fh:
+              report_data = json.load(fh)
+          report_version = report_data.get("toolVersion")
+          if report_version != expected_version:
+              raise SystemExit(
+                  f"ERROR: {report_path} toolVersion ({report_version!r}) != {expected_version!r}"
+              )
+          print(f"OK JSON: {report_path} (toolVersion={report_version})")
+
+          manifest_path = out_dir / "manifest.json"
+          with manifest_path.open("r", encoding="utf-8") as fh:
+              manifest_data = json.load(fh)
+          manifest_version = manifest_data.get("toolVersion")
+          if manifest_version != expected_version:
+              raise SystemExit(
+                  f"ERROR: {manifest_path} toolVersion ({manifest_version!r}) != {expected_version!r}"
+              )
+          print(f"OK JSON: {manifest_path} (toolVersion={manifest_version})")
+
+          html_path = out_dir / "html" / "frmSample.html"
+          html_text = html_path.read_text(encoding="utf-8")
+          for needle in (f"VB6Rosetta {expected_version}", f"v{expected_version}"):
+              if needle not in html_text:
+                  raise SystemExit(f"ERROR: {html_path} missing expected string: {needle!r}")
+          print(f"OK HTML version markers: {html_path}")
 
           xaml_path = out_dir / "xaml" / "frmSample.xaml"
           ET.parse(xaml_path)
