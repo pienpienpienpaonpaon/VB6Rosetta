@@ -754,6 +754,42 @@ class ProjectGeneratorTest {
     }
 
     @Test
+    void appliesVbpCondCompConstantsDuringAstAnalysis() throws IOException {
+        Path input = Files.createDirectory(temp.resolve("cond-input"));
+        write(
+                input.resolve("Mod.bas"),
+                """
+                Attribute VB_Name = "Mod"
+                #If FLAG = 1 And OTHER = 0 Then
+                Public Sub ActiveProc()
+                End Sub
+                #Else
+                Public Sub InactiveProc()
+                End Sub
+                #End If
+                """);
+        Path project =
+                write(
+                        input.resolve("Cond.vbp"),
+                        """
+                Type=Exe
+                Name="Cond"
+                Module=Mod; Mod.bas
+                CondComp="FLAG = 1 : OTHER = 0"
+                """);
+        Path output = temp.resolve("cond-out");
+        Run run = run(project, output, "--encoding", "UTF-8", "--mode", "strict");
+        assertEquals(0, run.exitCode(), run.errors());
+        JsonNode ir = json(output.resolve("ir/Mod.ir.json"));
+        assertEquals(
+                List.of("ActiveProc"),
+                ir.at("/code/procedures")
+                        .valueStream()
+                        .map(node -> node.path("name").asText())
+                        .toList());
+    }
+
+    @Test
     void rejectsInvalidModeAndTargetCombinationsBeforeReadingInputs() {
         Path input = temp.resolve("missing.vbp");
         Path output = temp.resolve("out");

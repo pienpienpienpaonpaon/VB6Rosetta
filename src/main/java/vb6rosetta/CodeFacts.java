@@ -68,7 +68,7 @@ final class CodeFacts {
                             + "))?");
     private static final Pattern API =
             pattern(
-                    "^(?:(Public|Private|Friend)\\s+)?Declare\\s+(Function|Sub)\\s+("
+                    "^(?:(Public|Private|Friend|Global)\\s+)?Declare\\s+(?:PtrSafe\\s+)?(Function|Sub)\\s+("
                             + IDENTIFIER
                             + ")\\b");
     private static final Pattern EVENT_DECLARATION =

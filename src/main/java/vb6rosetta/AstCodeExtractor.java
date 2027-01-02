@@ -162,14 +162,25 @@ final class AstCodeExtractor {
                     VisualBasic6Parser.RULE_savepictureStmt,
                     VisualBasic6Parser.RULE_inputStmt,
                     VisualBasic6Parser.RULE_lineInputStmt,
-                    VisualBasic6Parser.RULE_printStmt,
                     VisualBasic6Parser.RULE_writeStmt ->
                     facts.fileOperation(text(node), line);
+            case VisualBasic6Parser.RULE_printStmt -> {
+                String raw = text(node);
+                if (CodeFacts.maskStrings(raw).indexOf('#') >= 0) {
+                    facts.fileOperation(raw, line);
+                } else {
+                    facts.expression(raw, line);
+                }
+            }
             case VisualBasic6Parser.RULE_saveSettingStmt,
                     VisualBasic6Parser.RULE_deleteSettingStmt,
-                    VisualBasic6Parser.RULE_explicitCallStmt,
-                    VisualBasic6Parser.RULE_implicitCallStmt_InBlock ->
+                    VisualBasic6Parser.RULE_explicitCallStmt ->
                     facts.call(text(node), line);
+            case VisualBasic6Parser.RULE_implicitCallStmt_InBlock -> {
+                if (!isIdentifierLineLabel(node)) {
+                    facts.call(text(node), line);
+                }
+            }
             case VisualBasic6Parser.RULE_valueStmt -> value(node, line);
             case VisualBasic6Parser.RULE_ambiguousIdentifier ->
                     facts.reference(identifier((AmbiguousIdentifierContext) node), line);
@@ -229,14 +240,45 @@ final class AstCodeExtractor {
         return text(node.getStart().getTokenIndex(), node.getStop().getTokenIndex());
     }
 
+    private boolean isIdentifierLineLabel(ParserRuleContext node) {
+        if (!(node instanceof VisualBasic6Parser.ImplicitCallStmt_InBlockContext call)) {
+            return false;
+        }
+        var procedureCall = call.iCS_B_ProcedureCall();
+        if (procedureCall == null || procedureCall.argsCall() != null) {
+            return false;
+        }
+        Token next = adjacentDefaultToken(node.getStop().getTokenIndex(), 1);
+        if (next == null || next.getType() != VisualBasic6Lexer.COLON) {
+            return false;
+        }
+        Token previous = adjacentDefaultToken(node.getStart().getTokenIndex(), -1);
+        return previous == null || previous.getType() == VisualBasic6Lexer.NEWLINE;
+    }
+
+    private Token adjacentDefaultToken(int index, int step) {
+        int current = index + step;
+        while (current >= 0 && current < tokens.size()) {
+            Token token = tokens.get(current);
+            if (token.getChannel() == Token.DEFAULT_CHANNEL
+                    && token.getType() != VisualBasic6Lexer.WS) {
+                return token;
+            }
+            current += step;
+        }
+        return null;
+    }
+
     private String text(int start, int end) {
         StringBuilder content = new StringBuilder();
         for (int index = start; index <= end; index++) {
             Token token = tokens.get(index);
-            if (token.getType() == VisualBasic6Lexer.LINE_CONTINUATION) {
-                content.append(' ');
-            } else if (token.getChannel() == Token.DEFAULT_CHANNEL) {
-                content.append(token.getText());
+            if (token.getChannel() == Token.DEFAULT_CHANNEL) {
+                if (token.getType() == VisualBasic6Lexer.WS && token.getText().indexOf('\n') >= 0) {
+                    content.append(' ');
+                } else {
+                    content.append(token.getText());
+                }
             }
         }
         return content.toString().strip();

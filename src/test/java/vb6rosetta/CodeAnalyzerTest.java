@@ -682,6 +682,121 @@ class CodeAnalyzerTest {
         }
     }
 
+    @Test
+    void parsesExtendedVb6ConstructsInStrictAstMode() {
+        List<String> lines =
+                """
+                Attribute VB_Name = "frmCompat"
+                Option Explicit
+                Implements OLEGuids.IObjectSafety
+                #Const USE_API = 1
+                #If VBA7 Then
+                Private Declare PtrSafe Function GetTick Lib "kernel32" _
+                Alias "GetTickCount" () As LongPtr
+                #ElseIf USE_API = 1 Then
+                Private Declare Function GetTick Lib _
+                "kernel32" Alias "GetTickCount" () As Long
+                #End If
+                #If VBA7 Then
+                Public Function Command$()
+                #Else
+                Public Function Command$()
+                #End If
+                    Dim i As Long, j As Long:
+                    Dim 表示先 As String
+                10  On Error GoTo ProcExit:
+                    If i > 0 Then GoTo ProcExit:
+                    If i > 0 Then Else j = 1
+                    If i > 0 Then i = 1: j = 2 Else i = 3: j = 4
+                    If i > 0 Then: i = 5
+                    i = 1: Helper: j = 2
+                    Call Helper()
+                    Call Me.Word連携_印刷()
+                    Print "ラベル出力"
+                    Print Spc(4); "****"
+                    Print #1, "file output"
+                    For i = 0 To 2
+                        For j = 0 To 2
+                            表示先 = "ok"
+                        Next j, i
+                ProcExit:
+                    Exit Function
+                Error:
+                    Resume 10
+                ErrTail:
+                    Resume ProcExit:
+                End Function
+                Private Sub Helper()
+                End Sub
+                Private Sub Word連携_印刷()
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        CodeIr code = CodeAnalyzer.analyze("frmCompat.frm", lines, 1, "strict", Set.of(), Map.of());
+        assertEquals(List.of(), code.diagnostics(), () -> code.diagnostics().toString());
+        assertEquals(
+                List.of("Command", "Helper", "Word連携_印刷"),
+                code.procedures().stream().map(CodeIr.Procedure::name).toList());
+        assertTrue(
+                code.findings().stream()
+                        .anyMatch(
+                                item ->
+                                        item.kind().equals("API_DECLARATION")
+                                                && "GetTick".equals(item.target())
+                                                && item.line() == 9),
+                () -> code.findings().toString());
+        assertTrue(
+                code.findings().stream()
+                        .noneMatch(
+                                item ->
+                                        item.kind().equals("CALL")
+                                                && "ProcExit".equals(item.target())),
+                () -> code.findings().toString());
+        assertTrue(
+                code.findings().stream()
+                        .anyMatch(
+                                item ->
+                                        item.kind().equals("CALL")
+                                                && "Helper".equals(item.target())),
+                () -> code.findings().toString());
+        assertTrue(
+                code.findings().stream()
+                        .anyMatch(
+                                item ->
+                                        item.kind().equals("CALL")
+                                                && "Me.Word連携_印刷".equals(item.target())),
+                () -> code.findings().toString());
+        assertEquals(
+                1L,
+                code.findings().stream().filter(item -> item.kind().equals("FILE_IO")).count(),
+                () -> code.findings().toString());
+    }
+
+    @Test
+    void supportsConditionalHeaderSplitInStrictAstMode() {
+        List<String> lines =
+                """
+                Attribute VB_Name = "modCond"
+                #If FLAG = 1 Then
+                Public Sub Work(ByVal x As LongPtr)
+                #Else
+                Public Sub Work(ByVal x As Long)
+                #End If
+                    Dim y As Long
+                End Sub
+                """
+                        .lines()
+                        .toList();
+        CodeIr code =
+                CodeAnalyzer.analyze(
+                        "modCond.bas", lines, 1, "strict", Set.of(), Map.of(), Map.of("flag", 0L));
+        assertEquals(List.of(), code.diagnostics(), () -> code.diagnostics().toString());
+        assertEquals("Long", code.procedures().getFirst().params().getFirst().type());
+        assertEquals(5, code.procedures().getFirst().lineStart());
+        assertEquals(8, code.procedures().getFirst().lineEnd());
+    }
+
     private static void verifyFinding(
             CodeIr code,
             Fixture fixture,

@@ -115,7 +115,8 @@ final class ProjectGenerator {
                             unit.firstLine(),
                             options.mode(),
                             controlNames(unit.screen()),
-                            aliases);
+                            aliases,
+                            project.conditionalConstants());
             fallbackCount += code.fallbackCount();
             codesByFile.put(unit.reference().file(), code);
             unitSources.add(

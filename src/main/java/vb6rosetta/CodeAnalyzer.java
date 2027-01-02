@@ -32,6 +32,17 @@ final class CodeAnalyzer {
             String mode,
             Set<String> controlNames,
             Map<String, String> formAliases) {
+        return analyze(sourceFile, codeLines, firstLine, mode, controlNames, formAliases, Map.of());
+    }
+
+    static CodeIr analyze(
+            String sourceFile,
+            List<String> codeLines,
+            int firstLine,
+            String mode,
+            Set<String> controlNames,
+            Map<String, String> formAliases,
+            Map<String, Long> conditionalConstants) {
         String moduleName = moduleName(sourceFile, codeLines);
         if (mode.equals("regex")) {
             CodeFacts facts =
@@ -39,11 +50,13 @@ final class CodeAnalyzer {
             new RegexCodeExtractor(facts).extract(codeLines, firstLine);
             return result(sourceFile, mode, "regex", List.of(), facts, 0);
         }
+        List<String> preprocessed = Vb6Preprocessor.preprocess(codeLines, conditionalConstants);
         Set<CodeIr.Diagnostic> diagnostics = new LinkedHashSet<>();
         SyntaxDiagnostics listener =
                 new SyntaxDiagnostics(firstLine, codeLines.size(), diagnostics);
         VisualBasic6Lexer lexer =
-                new VisualBasic6Lexer(CharStreams.fromString(String.join("\n", codeLines) + "\n"));
+                new VisualBasic6Lexer(
+                        CharStreams.fromString(String.join("\n", preprocessed) + "\n"));
         lexer.removeErrorListeners();
         lexer.addErrorListener(listener);
         CommonTokenStream tokens = new CommonTokenStream(lexer);
