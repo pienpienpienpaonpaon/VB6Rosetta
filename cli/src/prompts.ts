@@ -27,11 +27,13 @@ import {
   resolveSampleInput,
   stripSurroundingQuotes,
   suggestDefaultOutputDir,
+  validateSafeCleanOutputDir,
 } from "./discovery.ts";
 import {
   buildDockerImage,
   checkDockerDaemon,
   hasDockerImage,
+  resetOutputDirectory,
   runVb6RosettaContainer,
 } from "./docker.ts";
 import { describeExitCode, openInBrowser, summarizeReport } from "./report.ts";
@@ -186,11 +188,16 @@ function formatExtraFlags(options: PresetOptions): string {
 
 function formatSummaryNote(config: RunConfig): string {
   const commandText = formatCommandForDisplay("docker", buildDockerRunArgs(config));
-  return [
+  const lines = [
     `入力: ${config.input.hostFilePath}`,
     `種別: ${config.input.isProject ? "プロジェクト (.vbp)" : "単体画面 (.frm / .ctl)"}`,
     `文字コード: ${config.encoding}`,
     `出力先: ${config.outputDir}`,
+  ];
+  if (config.cleanOutput) {
+    lines.push("既存出力: 削除して新規作成");
+  }
+  lines.push(
     `Docker イメージ: ${config.image}`,
     `解析モード: ${config.mode}`,
     `ターゲット: ${config.targets.join(", ")}`,
@@ -198,7 +205,8 @@ function formatSummaryNote(config: RunConfig): string {
     "",
     "実行コマンド（--network none / 入力 readonly）:",
     commandText,
-  ].join("\n");
+  );
+  return lines.join("\n");
 }
 
 async function ensureDockerImage(deps: WizardDeps): Promise<number | null> {
@@ -328,11 +336,17 @@ async function promptForUserInput(
   }
 }
 
+interface OutputDirSelection {
+  outputDir: string;
+  cleanOutput: boolean;
+}
+
 async function promptForOutputDir(
   prompts: PromptAdapter,
   cwd: string,
   stem: string,
-): Promise<string | symbol> {
+  protectedDirs: readonly string[],
+): Promise<OutputDirSelection | symbol> {
   const defaultOutput = suggestDefaultOutputDir(cwd, stem);
   while (true) {
     const rawOutput = await prompts.text({
@@ -360,18 +374,24 @@ async function promptForOutputDir(
 
     const outputDir = path.resolve(cwd, stripSurroundingQuotes(rawOutput));
     if (hasExistingEntries(outputDir)) {
-      const proceed = await prompts.confirm({
-        message: `出力先「${outputDir}」には既存ファイルがあります。このまま続行（上書きの可能性あり）しますか？`,
-        initialValue: true,
-      });
-      if (prompts.isCancel(proceed)) {
-        return proceed;
-      }
-      if (!proceed) {
+      const unsafeReason = validateSafeCleanOutputDir(outputDir, protectedDirs);
+      if (unsafeReason !== null) {
+        prompts.log.warn(unsafeReason);
         continue;
       }
+      const shouldClean = await prompts.confirm({
+        message: `出力先「${outputDir}」には既存ファイルがあります。実行時に既存内容を削除して新規に作り直しますか？`,
+        initialValue: false,
+      });
+      if (prompts.isCancel(shouldClean)) {
+        return shouldClean;
+      }
+      if (!shouldClean) {
+        continue;
+      }
+      return { outputDir, cleanOutput: true };
     }
-    return outputDir;
+    return { outputDir, cleanOutput: false };
   }
 }
 
@@ -499,8 +519,14 @@ export async function runInteractiveWizard(deps: WizardDeps): Promise<number> {
     return handleCancel(prompts);
   }
 
-  const outputDir = await promptForOutputDir(prompts, cwd, resolvedInput.stem);
-  if (prompts.isCancel(outputDir)) {
+  const protectedDirs = [cwd, repoRoot, resolvedInput.mountDir];
+  const outputSelection = await promptForOutputDir(
+    prompts,
+    cwd,
+    resolvedInput.stem,
+    protectedDirs,
+  );
+  if (prompts.isCancel(outputSelection)) {
     return handleCancel(prompts);
   }
 
@@ -512,13 +538,14 @@ export async function runInteractiveWizard(deps: WizardDeps): Promise<number> {
   const config: RunConfig = {
     image,
     input: resolvedInput,
-    outputDir,
+    outputDir: outputSelection.outputDir,
     encoding,
     mode: presetOptions.mode,
     targets: presetOptions.targets,
     includeSource: presetOptions.includeSource,
     exportSource: presetOptions.exportSource,
     exportAssets: presetOptions.exportAssets,
+    cleanOutput: outputSelection.cleanOutput,
   };
 
   prompts.note(formatSummaryNote(config), "実行内容の確認");
@@ -533,6 +560,18 @@ export async function runInteractiveWizard(deps: WizardDeps): Promise<number> {
   if (!shouldRun) {
     prompts.cancel("実行を中止しました。");
     return 0;
+  }
+
+  if (config.cleanOutput) {
+    prompts.log.info(`既存の出力先を削除して新規作成します: ${config.outputDir}`);
+    try {
+      resetOutputDirectory(config.outputDir, protectedDirs);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      prompts.log.error(`出力先の初期化に失敗しました: ${message}`);
+      prompts.outro("処理を終了しました。");
+      return 1;
+    }
   }
 
   prompts.log.info(

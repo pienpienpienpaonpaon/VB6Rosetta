@@ -405,3 +405,156 @@ test("wizard logs container startup info before invoking docker run", async (t) 
   assert.notEqual(runIndex, -1);
   assert.ok(infoIndex < runIndex);
 });
+
+test("wizard cleans existing output dir before docker run after final confirmation", async (t) => {
+  const root = makeTempDir(t);
+  const inputFile = path.join(root, "App.vbp");
+  const outDir = path.join(root, "out");
+  fs.writeFileSync(inputFile, "", "utf8");
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, "stale.html"), "old", "utf8");
+
+  const { prompts, state } = createMockPrompts({
+    selects: ["use", "user", "cp932", "standard-full"],
+    texts: [inputFile, outDir],
+    confirms: [true, true],
+  });
+
+  let entriesAtDockerRun: string[] | null = null;
+  const { runner: baseRunner } = createDockerRunner();
+  const runner: CommandRunner = (command, args, options) => {
+    if (args[0] === "run") {
+      entriesAtDockerRun = fs.readdirSync(outDir);
+    }
+    return baseRunner(command, args, options);
+  };
+
+  const exitCode = await runInteractiveWizard({
+    prompts,
+    runner,
+    repoRoot: root,
+    cwd: root,
+    image: "vb6rosetta:latest",
+    platform: "linux",
+    fileExists: () => false,
+  });
+
+  assert.equal(exitCode, 0);
+  assert.equal(
+    state.notes.some((note) => note.message.includes("削除して新規作成")),
+    true,
+  );
+  assert.deepEqual(entriesAtDockerRun, []);
+  assert.equal(fs.existsSync(path.join(outDir, "stale.html")), false);
+});
+
+test("wizard keeps existing output dir when final confirmation is declined", async (t) => {
+  const root = makeTempDir(t);
+  const inputFile = path.join(root, "App.vbp");
+  const outDir = path.join(root, "out");
+  const staleFile = path.join(outDir, "stale.html");
+  fs.writeFileSync(inputFile, "", "utf8");
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(staleFile, "old", "utf8");
+
+  const { prompts } = createMockPrompts({
+    selects: ["use", "user", "cp932", "standard-full"],
+    texts: [inputFile, outDir],
+    confirms: [true, false],
+  });
+  const { runner, calls } = createDockerRunner();
+
+  const exitCode = await runInteractiveWizard({
+    prompts,
+    runner,
+    repoRoot: root,
+    cwd: root,
+    image: "vb6rosetta:latest",
+    platform: "linux",
+    fileExists: () => false,
+  });
+
+  assert.equal(exitCode, 0);
+  assert.equal(fs.existsSync(staleFile), true);
+  assert.equal(calls.some((c) => c.args[0] === "run"), false);
+});
+
+test("wizard re-prompts when user declines cleaning existing output dir", async (t) => {
+  const root = makeTempDir(t);
+  const inputFile = path.join(root, "App.vbp");
+  const existingOut = path.join(root, "existing-out");
+  const staleFile = path.join(existingOut, "stale.html");
+  const freshOut = path.join(root, "fresh-out");
+  fs.writeFileSync(inputFile, "", "utf8");
+  fs.mkdirSync(existingOut, { recursive: true });
+  fs.writeFileSync(staleFile, "old", "utf8");
+
+  const { prompts } = createMockPrompts({
+    selects: ["use", "user", "cp932", "standard-full"],
+    texts: [inputFile, existingOut, freshOut],
+    confirms: [false, true],
+  });
+  const { runner, calls } = createDockerRunner();
+
+  const exitCode = await runInteractiveWizard({
+    prompts,
+    runner,
+    repoRoot: root,
+    cwd: root,
+    image: "vb6rosetta:latest",
+    platform: "linux",
+    fileExists: () => false,
+  });
+
+  assert.equal(exitCode, 0);
+  assert.equal(fs.existsSync(staleFile), true);
+  const runCall = calls.find((c) => c.args[0] === "run");
+  assert.ok(runCall);
+  assert.equal(
+    runCall.args.some((arg) => arg.includes(`source=${freshOut}`)),
+    true,
+  );
+});
+
+test("wizard warns and rejects protected directory when cleaning existing output dir", async (t) => {
+  const root = makeTempDir(t);
+  const repoDir = path.join(root, "repo");
+  const workDir = path.join(root, "work");
+  const inputDir = path.join(root, "input");
+  const safeOut = path.join(root, "safe-out");
+  fs.mkdirSync(repoDir, { recursive: true });
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(inputDir, { recursive: true });
+  const inputFile = path.join(inputDir, "App.vbp");
+  fs.writeFileSync(inputFile, "", "utf8");
+
+  const { prompts, state } = createMockPrompts({
+    selects: ["use", "user", "cp932", "standard-full"],
+    texts: [inputFile, inputDir, safeOut],
+    confirms: [true],
+  });
+  const { runner, calls } = createDockerRunner();
+
+  const exitCode = await runInteractiveWizard({
+    prompts,
+    runner,
+    repoRoot: repoDir,
+    cwd: workDir,
+    image: "vb6rosetta:latest",
+    platform: "linux",
+    fileExists: () => false,
+  });
+
+  assert.equal(exitCode, 0);
+  assert.equal(
+    state.logs.some((entry) => entry.level === "warn" && entry.message.includes("保護対象")),
+    true,
+  );
+  assert.equal(fs.existsSync(inputFile), true);
+  const runCall = calls.find((c) => c.args[0] === "run");
+  assert.ok(runCall);
+  assert.equal(
+    runCall.args.some((arg) => arg.includes(`source=${safeOut}`)),
+    true,
+  );
+});

@@ -2,7 +2,8 @@
 
 VB6Rosetta が出力するディレクトリ構成、HTML 設計書・画面遷移図の操作方法、WPF XAML・ロジック仕様書・機械可読ファイルの見方と制約をまとめています。
 
-- 実行方法・CLI オプション: [利用者向け実行ガイド](./user-guide.md)
+- 実行方法（対話型ツール）: [利用者向けガイド（対話型ツール）](./user-guide.md)
+- コマンド直接実行・CLI オプション: [直接 CLI 実行ガイド](./direct-cli-guide.md)
 - AI / LLM での活用手順: [AI / LLM 移行ガイド](./llm-migration-guide.md)
 
 ## 1. まず開くファイル（目的別早見表）

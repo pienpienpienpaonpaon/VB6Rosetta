@@ -7,6 +7,7 @@ import {
   buildDockerImage,
   checkDockerDaemon,
   hasDockerImage,
+  resetOutputDirectory,
   runVb6RosettaContainer,
 } from "../src/docker.ts";
 import type { CommandRunOptions, CommandRunner, RunConfig } from "../src/types.ts";
@@ -120,4 +121,23 @@ test("runVb6RosettaContainer creates output directory and forwards exit code", (
   assert.equal(calls[0]?.options?.stdio, "inherit");
   assert.equal(calls[0]?.args.includes("--network"), true);
   assert.equal(calls[0]?.args.includes("none"), true);
+});
+
+test("resetOutputDirectory recreates empty dir and refuses protected directories", (t) => {
+  const root = makeTempDir(t);
+  const protectedDir = path.join(root, "repo");
+  const outDir = path.join(protectedDir, "vb6rosetta-output", "App");
+  const nestedDir = path.join(outDir, "html");
+  fs.mkdirSync(nestedDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, "old.txt"), "old", "utf8");
+  fs.writeFileSync(path.join(nestedDir, "old.html"), "<html></html>", "utf8");
+
+  resetOutputDirectory(outDir, [protectedDir]);
+  assert.equal(fs.existsSync(outDir), true);
+  assert.deepEqual(fs.readdirSync(outDir), []);
+
+  const keepFile = path.join(protectedDir, "keep.txt");
+  fs.writeFileSync(keepFile, "keep", "utf8");
+  assert.throws(() => resetOutputDirectory(protectedDir, [protectedDir]), /保護対象/u);
+  assert.equal(fs.existsSync(keepFile), true);
 });

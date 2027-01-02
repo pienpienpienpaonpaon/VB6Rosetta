@@ -44,6 +44,7 @@ export interface RunConfig {
   includeSource: boolean;
   exportSource: boolean;
   exportAssets: boolean;
+  cleanOutput?: boolean;
 }
 
 export interface CommandResult {

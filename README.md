@@ -1,20 +1,24 @@
 # VB6Rosetta
 
-VB6 のプロジェクト（`.vbp`）や単体フォーム（`.frm` / `.ctl`）を読み取り、**オフライン HTML 設計書**、**WPF XAML の叩き台**、**ロジック仕様書（Markdown / HTML）**、**AI / LLM 移行支援データ**を生成する CLI ツールです。
+VB6 のプロジェクト（`.vbp`）や単体フォーム（`.frm` / `.ctl`）を読み取り、**オフライン HTML 設計書**、**WPF XAML の叩き台**、**ロジック仕様書（Markdown / HTML）**、**AI / LLM 移行支援データ**を生成するツールです。
 
 ## 主な特徴
 
+- **質問に答えるだけで安全に実行** — 同梱の対話型ツール（`cli/`）を使えば、Docker のマウントやオプションを覚えなくても、ガイドに沿って設計書生成からブラウザー表示まで完了できます。
 - **3 種類の設計・移行成果物を一括生成** — 画面レイアウトを再現した HTML 設計書（`XP.css` ベース）、WPF `Canvas` ベースの XAML 叩き台、イベント・画面遷移・DB/I/O・移植リスクをまとめたロジック仕様書を中間表現（IR JSON）経由で出力します。
-- **完全ローカル・オフラインで安全に解析** — Docker では `--network none` と入力の読み取り専用（`readonly`）マウントで実行できます。生成された HTML は外部 CDN を参照せず、出力ディレクトリごと持ち運んで `file://` で閲覧できます。
+- **完全ローカル・オフラインで安全に解析** — Docker の `--network none` と入力の読み取り専用（`readonly`）マウントで実行します。生成された HTML は外部 CDN を参照せず、出力フォルダごと持ち運んで `file://` で閲覧できます。
 - **止まりにくいハイブリッド解析** — 既定の `hybrid` モードでは `proleap-vb6-parser`（AST）で解析し、構文エラーが発生したファイルのみ正規表現へフォールバックして処理を継続します。
 
-## クイックスタート（Docker）
+## クイックスタート（対話型ツール）
 
-Docker（Linux コンテナ）を使用します。初回ビルドのみネットワーク接続が必要ですが、変換実行は完全オフラインで行えます。
+はじめて使う方は、対話型ツール（`cli/`）で進めるのがいちばん簡単で安全です。
 
-### 対話型 CLI で実行する（おすすめ）
+### 1. 事前準備
 
-Docker のマウントやオプションを暗記せずに質問へ答えるだけで実行できる TypeScript 製 CLI（`cli/`）を同梱しています（動作要件: Docker + Node.js 26 / Volta）。
+- **Docker Desktop**（または Docker Engine、Linux コンテナが起動している状態）
+- **Node.js `26.15.1`**（Volta 推奨、`npm >= 11.10.0`）
+
+### 2. 初回セットアップと起動
 
 ```bash
 cd cli
@@ -22,75 +26,18 @@ npm ci
 npm start
 ```
 
-Docker イメージの自動ビルド、同梱サンプルの試行、既定のフル出力プリセット、`--network none` + 入力 `readonly` マウントでの安全な実行、終了後のブラウザー起動確認まで対話で完了します。オプションやプリセットの詳細は [利用者向け実行ガイド](./doc/user-guide.md#23-対話型-cli-で実行するおすすめ) を参照してください。
+（2 回目以降は `npm start` だけで起動できます。）
 
-### 1. イメージをビルドする
+### 3. 質問に答えて実行・ブラウザーで確認
 
-```powershell
-# Windows PowerShell
-docker build --load --tag vb6rosetta:latest .
-```
+- Docker イメージがまだなければ、その場で自動ビルドできます。
+- 手元に VB6 ソースがなくても、**同梱サンプル（`src/test/resources/frmSample.frm`）**ですぐ試せます。
+- 既定プリセットは **「標準変換（フル出力・おすすめ）」** で、設計書・XAML・ロジック仕様書・移行支援データまで一式出力します。
+- 完了後、そのまま生成された HTML をブラウザーで開いて確認できます。
 
-```bash
-# macOS / Linux (Bash)
-docker build --load --tag vb6rosetta:latest .
-```
+各質問ステップの詳しい説明や困ったときの対処は [利用者向けガイド（対話型ツール）](./doc/user-guide.md) をご覧ください。
 
-### 2. 付属のサンプルフォームで試す
-
-リポジトリ同梱の `src/test/resources/frmSample.frm`（UTF-8）を変換します。
-
-```powershell
-# Windows PowerShell（リポジトリルートで実行）
-$inputPath = (Resolve-Path -LiteralPath 'src/test/resources').Path
-$outputPath = (New-Item -ItemType Directory -Force -Path 'target/vb6rosetta-demo').FullName
-docker run --rm --network none `
-  --mount "type=bind,source=$inputPath,target=/workspace/in,readonly" `
-  --mount "type=bind,source=$outputPath,target=/workspace/out" `
-  vb6rosetta:latest `
-  --input /workspace/in/frmSample.frm --output /workspace/out --encoding utf-8
-```
-
-```bash
-# macOS / Linux (Bash)（リポジトリルートで実行）
-INPUT_PATH="$PWD/src/test/resources"
-OUTPUT_PATH="$(mkdir -p target/vb6rosetta-demo && cd target/vb6rosetta-demo && pwd)"
-docker run --rm --network none \
-  --mount "type=bind,source=${INPUT_PATH},target=/workspace/in,readonly" \
-  --mount "type=bind,source=${OUTPUT_PATH},target=/workspace/out" \
-  vb6rosetta:latest \
-  --input /workspace/in/frmSample.frm --output /workspace/out --encoding utf-8
-```
-
-完了後、`target/vb6rosetta-demo/html/frmSample.html` をブラウザーで開きます。
-
-### 3. 自分の VB6 プロジェクト（`.vbp`）を変換する
-
-`--input` に `.vbp` を指定すると、HTML 設計書・WPF XAML・ロジック仕様書をまとめて生成します（既定の文字コードは `cp932`）。
-
-```powershell
-# Windows PowerShell
-$inputPath = (Resolve-Path -LiteralPath '<path-to-vb6-src>').Path
-$outputPath = (New-Item -ItemType Directory -Force -Path '.\vb6-output').FullName
-docker run --rm --network none `
-  --mount "type=bind,source=$inputPath,target=/workspace/in,readonly" `
-  --mount "type=bind,source=$outputPath,target=/workspace/out" `
-  vb6rosetta:latest `
-  --input /workspace/in/Project1.vbp --output /workspace/out
-```
-
-完了後、`vb6-output/index.html` をブラウザーで開きます。
-
-### 補足: ビルド済み JAR を直接実行する
-
-Java 21 がインストールされている環境では、ビルド済みの `vb6rosetta.jar` を使って Docker なしでも実行できます（生成手順は [利用者向け実行ガイド](./doc/user-guide.md#22-補足-ビルド済み-jar-を直接実行する) を参照）。
-
-```powershell
-java -jar target/vb6rosetta.jar `
-  --input "<path-to-vb6-src>\Project1.vbp" --output ".\vb6-output"
-```
-
-> 機密性の高い業務ソースを扱う場合は、ネットワーク遮断と読み取り専用マウントを強制できる Docker 実行を推奨します。
+> **コマンドを直接実行・自動化したい場合（Node.js なし・JAR 直接実行を含む）**: [直接 CLI 実行ガイド（Docker / JAR）](./doc/direct-cli-guide.md) を参照してください。
 
 ## まず開く出力ファイル
 
@@ -105,10 +52,11 @@ java -jar target/vb6rosetta.jar `
 
 ## ドキュメント
 
-- [利用者向け実行ガイド](./doc/user-guide.md) — 動作要件、Docker / JAR 実行手順、目的別コマンド例、CLI オプション一覧、終了コード、FAQ
+- [利用者向けガイド（対話型ツール）](./doc/user-guide.md) — はじめての方へ。準備、同梱サンプルでの実行、全 9 ステップの解説、安全設計、よくある質問
+- [直接 CLI 実行ガイド（Docker / JAR）](./doc/direct-cli-guide.md) — Docker コマンドやビルド済み JAR の直接実行、目的別コマンド例、全 CLI オプション、終了コード
 - [出力成果物ガイド](./doc/outputs-guide.md) — 出力ディレクトリ構成、HTML ビューア / 画面遷移図の操作、WPF XAML・ロジック仕様書・制約の見方
-- [AI / LLM 移行ガイド](./doc/llm-migration-guide.md) — `--include-source` / `--export-source` / `--export-assets` を使った移行支援データと推奨手順
-- [開発者向けガイド](./doc/development.md) — Java / Maven 開発、GitHub Actions CI、公開 VB6 サンプル回帰テスト、全依存資産・ライセンス一覧
+- [AI / LLM 移行ガイド](./doc/llm-migration-guide.md) — 対話型ツールの「標準変換（フル出力・おすすめ）」等を使った移行支援データと推奨手順
+- [開発者向けガイド](./doc/development.md) — Java / Maven 開発、対話型 CLI 開発、GitHub Actions CI、公開 VB6 サンプル回帰テスト、全依存資産・ライセンス一覧
 - [変更履歴](./CHANGELOG.md) — バージョンごとの変更点（Keep a Changelog / SemVer 準拠）
 - [構想設計書](./vb6画面-設計書再生成ツール-構想設計書.md) — ツール全体の設計方針とアーキテクチャ
 

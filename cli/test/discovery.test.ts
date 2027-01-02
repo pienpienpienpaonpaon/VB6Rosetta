@@ -10,6 +10,7 @@ import {
   resolveSampleInput,
   stripSurroundingQuotes,
   suggestDefaultOutputDir,
+  validateSafeCleanOutputDir,
 } from "../src/discovery.ts";
 
 function makeTempDir(t: test.TestContext): string {
@@ -132,4 +133,28 @@ test("hasExistingEntries distinguishes missing, empty, and non-empty directories
   assert.equal(hasExistingEntries(file), false);
   assert.equal(hasExistingEntries(empty), false);
   assert.equal(hasExistingEntries(nonEmpty), true);
+});
+
+test("validateSafeCleanOutputDir rejects root, home, protected dirs, and ancestors", (t) => {
+  const root = makeTempDir(t);
+  const fakeHome = path.join(root, "home");
+  const protectedDir = path.join(fakeHome, "work", "project");
+  const safeOut = path.join(protectedDir, "vb6rosetta-output", "App");
+  const dotDotSibling = path.join(fakeHome, "work", "..foo");
+  const fsRoot = path.parse(path.resolve(root)).root;
+
+  assert.equal(validateSafeCleanOutputDir(safeOut, [protectedDir], fakeHome), null);
+  assert.equal(validateSafeCleanOutputDir(dotDotSibling, [protectedDir], fakeHome), null);
+
+  assert.match(validateSafeCleanOutputDir(fsRoot, [protectedDir], fakeHome) ?? "", /ルート/u);
+  assert.match(validateSafeCleanOutputDir(fakeHome, [protectedDir], fakeHome) ?? "", /ホーム/u);
+  assert.match(validateSafeCleanOutputDir(root, [protectedDir], fakeHome) ?? "", /ホーム/u);
+  assert.match(
+    validateSafeCleanOutputDir(protectedDir, [protectedDir], fakeHome) ?? "",
+    /保護対象/u,
+  );
+  assert.match(
+    validateSafeCleanOutputDir(path.join(fakeHome, "work"), [protectedDir], fakeHome) ?? "",
+    /保護対象/u,
+  );
 });

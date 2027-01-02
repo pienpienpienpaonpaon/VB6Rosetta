@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { ResolvedInput } from "./types.ts";
 
@@ -164,4 +165,39 @@ export function hasExistingEntries(dirPath: string): boolean {
     return false;
   }
   return fs.readdirSync(dirPath).length > 0;
+}
+
+function normalizeForCompare(dirPath: string): string {
+  const resolved = path.resolve(dirPath);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+function isSameOrAncestor(candidateDir: string, targetDir: string): boolean {
+  const normCandidate = normalizeForCompare(candidateDir);
+  const normTarget = normalizeForCompare(targetDir);
+  const rel = path.relative(normCandidate, normTarget);
+  if (rel === "") {
+    return true;
+  }
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+export function validateSafeCleanOutputDir(
+  outputDir: string,
+  protectedDirs: readonly string[],
+  homeDir: string = os.homedir(),
+): string | null {
+  const resolved = path.resolve(outputDir);
+  if (path.parse(resolved).root === resolved) {
+    return `ファイルシステムルートは削除できません: ${resolved}`;
+  }
+  if (homeDir.length > 0 && isSameOrAncestor(resolved, homeDir)) {
+    return `ホームディレクトリまたはその親ディレクトリは削除できません: ${resolved}`;
+  }
+  for (const protectedDir of protectedDirs) {
+    if (isSameOrAncestor(resolved, protectedDir)) {
+      return `保護対象ディレクトリ（${path.resolve(protectedDir)}）またはその親ディレクトリは削除できません: ${resolved}`;
+    }
+  }
+  return null;
 }

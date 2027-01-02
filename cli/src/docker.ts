@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { buildDockerBuildArgs, buildDockerRunArgs } from "./command.ts";
+import { validateSafeCleanOutputDir } from "./discovery.ts";
 import type { CommandResult, CommandRunOptions, CommandRunner, RunConfig } from "./types.ts";
 
 export function createSpawnCommandRunner(): CommandRunner {
@@ -51,6 +52,15 @@ export function buildDockerImage(runner: CommandRunner, repoRoot: string, image:
   const args = buildDockerBuildArgs(repoRoot, image);
   const result = runner("docker", args, { stdio: "inherit" });
   return result.status ?? 1;
+}
+
+export function resetOutputDirectory(outputDir: string, protectedDirs: readonly string[]): void {
+  const reason = validateSafeCleanOutputDir(outputDir, protectedDirs);
+  if (reason !== null) {
+    throw new Error(reason);
+  }
+  fs.rmSync(outputDir, { recursive: true, force: true });
+  fs.mkdirSync(outputDir, { recursive: true });
 }
 
 export function runVb6RosettaContainer(runner: CommandRunner, config: RunConfig): number {

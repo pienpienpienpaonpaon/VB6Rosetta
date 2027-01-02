@@ -1,6 +1,6 @@
 # 開発者向けガイド
 
-VB6Rosetta のビルド、品質検査、CI、公開 VB6 サンプル回帰テスト、使用している依存資産とライセンスの一覧です。ツールの使い方は [README.md](../README.md) および [利用者向けガイド](./user-guide.md) を参照してください。
+VB6Rosetta のビルド、品質検査、CI、公開 VB6 サンプル回帰テスト、使用している依存資産とライセンスの一覧です。ツールの使い方は [README.md](../README.md)・[利用者向けガイド（対話型ツール）](./user-guide.md)・[直接 CLI 実行ガイド](./direct-cli-guide.md) を参照してください。
 
 ## Java の開発
 
