@@ -71,6 +71,41 @@ Java 21 が導入されている環境では、ビルド済み Fat JAR（`vb6ros
 
 以降のコマンド例は Docker 実行を基準に示していますが、`docker run ... vb6rosetta:latest` の部分を `java -jar target/vb6rosetta.jar` に置き換え、`--input` / `--output` にホスト側のパスを直接指定すれば同じオプションで実行できます。
 
+### 2.3 対話型 CLI で実行する（おすすめ）
+
+Docker の `--mount` や CLI オプションを覚えていなくても、質問に答えるだけで安全に VB6Rosetta Docker コンテナを実行できる対話型 CLI（`cli/`）を用意しています。
+
+- **動作要件**: Docker（Linux コンテナ）および Node.js `26.15.1`（Volta 管理を推奨、`npm >= 11.10.0`）
+- **起動手順**（リポジトリルートから）:
+
+  ```bash
+  cd cli
+  npm ci
+  npm start
+  ```
+
+- **CLI オプション**:
+
+  | オプション | 説明 |
+  | --- | --- |
+  | `--image <name>` | 使用する Docker イメージ名（既定: `vb6rosetta:latest`） |
+  | `--help`, `-h` | ヘルプを表示して終了（終了コード `0`） |
+
+- **プリセット**（既定の初期値は先頭の `標準変換（フル出力・おすすめ）`）:
+
+  | プリセット | `--mode` | `--targets` | 追加フラグ |
+  | --- | --- | --- | --- |
+  | 標準変換（フル出力・おすすめ） | `hybrid` | `html-xp,wpf-xaml,logic-md` | `--include-source` / `--export-source` / `--export-assets` すべて有効 |
+  | 標準変換（軽量） | `hybrid` | `html-xp,wpf-xaml,logic-md` | なし |
+  | 高速棚卸し | `regex` | `html-xp` | なし |
+  | 厳密 AST チェック | `strict` | `html-xp,wpf-xaml,logic-md` | なし |
+  | カスタム設定 | 個別選択 | 個別選択（1 つ以上必須） | 個別選択 |
+
+- **主な安全設計**:
+  - Docker 専用フロントエンドとして、コンテナ起動時に必ず `--rm`、`--network none`、入力ディレクトリの `readonly` バインドマウントを付与します。
+  - 実行前に入力・出力先・イメージ・オプションおよび実際の `docker run` コマンドを表示し、確認後に起動します。
+  - `cli/.npmrc` に `min-release-age=7` と `save-exact=true` を設定しており、`npm ci` / `npm install` 時に公開から 7 日未満の新規バージョン取得を抑止してサプライチェーンリスクを低減しています。
+
 ## 3. 入力ファイルの準備と制約
 
 ### 指定できる入力ファイル

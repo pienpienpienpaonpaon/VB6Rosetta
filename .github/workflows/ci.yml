@@ -221,7 +221,12 @@ jobs:
           import re
           import xml.etree.ElementTree as ET
 
-          json_files = [pathlib.Path("scripts/public-samples.json")]
+          json_files = [
+              pathlib.Path("scripts/public-samples.json"),
+              pathlib.Path("cli/package.json"),
+              pathlib.Path("cli/tsconfig.json"),
+              pathlib.Path("cli/biome.json"),
+          ]
           for path in json_files:
               with path.open("r", encoding="utf-8") as fh:
                   json.load(fh)
@@ -293,6 +298,73 @@ jobs:
           if ($failed) {
             exit 1
           }
+
+  cli-check:
+    name: Interactive CLI Lint, Typecheck & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Resolve Volta toolchain versions from cli/package.json
+        id: volta
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          import pathlib
+
+          pkg = json.loads(pathlib.Path("cli/package.json").read_text(encoding="utf-8"))
+          volta = pkg.get("volta", {})
+          node_version = volta.get("node")
+          if not isinstance(node_version, str) or not node_version.strip():
+              raise SystemExit("ERROR: Missing volta.node in cli/package.json")
+          print(f"node={node_version.strip()}")
+          npm_version = volta.get("npm")
+          if isinstance(npm_version, str) and npm_version.strip():
+              print(f"npm={npm_version.strip()}")
+          else:
+              print("npm=")
+          PY
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ steps.volta.outputs.node }}
+          cache: npm
+          cache-dependency-path: cli/package-lock.json
+
+      - name: Verify runtime and npm supply-chain configuration
+        working-directory: cli
+        shell: bash
+        run: |
+          node --version
+          npm --version
+          npm config get min-release-age
+          npm config get save-exact
+
+      - name: Install dependencies
+        working-directory: cli
+        run: npm ci
+
+      - name: Lint and format check (Biome)
+        working-directory: cli
+        run: npm run check
+
+      - name: Typecheck (TypeScript)
+        working-directory: cli
+        run: npm run typecheck
+
+      - name: Run unit tests (node:test)
+        working-directory: cli
+        run: npm test
+
+      - name: Smoke-test CLI help
+        working-directory: cli
+        run: node src/index.ts --help
 
   docker-smoke:
     name: Docker Build & Offline CLI Smoke Test

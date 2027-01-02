@@ -43,6 +43,26 @@ mvn --batch-mode -DskipTests package
 
 `Dockerfile` のマルチステージビルドでは、`mvn --batch-mode --no-transfer-progress verify` で検査と JAR 生成を行い、`eclipse-temurin:21-jre-alpine` 上の `/app/vb6rosetta.jar` に配置しています。
 
+## 対話型 CLI（`cli/`）の開発
+
+`cli/` は VB6Rosetta の Docker 実行をラップする TypeScript 製対話型 CLI です。ビルドステップを持たず、Node.js 26 のネイティブ Type Stripping（`erasableSyntaxOnly` 準拠）で `src/index.ts` を直接実行します。
+
+- **ランタイム**: Volta（`2.0.2`）で Node.js `26.15.1`（Active LTS `Lithium`、同梱 `npm 11.21.3`）を `cli/package.json` の `volta.node` にピン留めしています。`engines` は `node >= 26.0.0`、`npm >= 11.10.0` です。
+- **サプライチェーン対策（`cli/.npmrc`）**: `min-release-age=7`、`save-exact=true`、`fund=false`、`audit=true` を設定しています。
+  - npm `11.21.3` では `npm config get min-release-age` が `7` を返します。`npm config get before` は生の設定値のため `null` になりますが、npm 内部の `flatten()` が `flatOptions.before = new Date(Date.now() - 86400000 * age)` に変換して適用します。
+  - 緊急のセキュリティパッチを 7 日待たずに導入する必要がある場合のみ、単発で `npm install --min-release-age=0 <pkg>` を使用します。
+
+| コマンド（`cli/` で実行） | 用途 |
+| --- | --- |
+| `npm start` | 対話型 CLI（`node src/index.ts`）を起動する |
+| `npm run check` | Biome による lint・format・import 整理の検査 |
+| `npm run check:fix` | Biome による自動修正・整形 |
+| `npm run typecheck` | `tsc --noEmit` による型検査（`types: ["node"]`） |
+| `npm test` | `node --test test/*.test.ts` による単体テスト実行 |
+| `npm run verify` | `check`・`typecheck`・`test` の一括実行 |
+
+> **Windows 環境での制約**: 検証した Windows 環境では OS の Application Control ポリシーにより `cli/node_modules/@biomejs/cli-win32-x64/biome.exe` の起動がブロックされます。Linux ランナー上の CI（`cli-check` ジョブ）で Biome 検査を担保しています。
+
 ## CI（GitHub Actions）
 
 リポジトリには 3 つの GitHub Actions ワークフローがあります。
@@ -50,7 +70,8 @@ mvn --batch-mode -DskipTests package
 - [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — `master` への push / pull request および手動実行（`workflow_dispatch`）で実行します。
   - `java-lint`: `maven:3.9.13-eclipse-temurin-21-noble` コンテナで Enforcer（`validate`）、Spotless、Checkstyle、`javac -Xlint:all -Werror`、SpotBugs を検査。失敗時は Checkstyle / SpotBugs の XML レポートをアップロード。
   - `java-test`: 同コンテナで JUnit 5 単体テストと JaCoCo カバレッジ閾値（行 95% / 分岐 85%）を検査（Spotless / Checkstyle / SpotBugs はスキップ）。サマリーを Job Summary に出力し、Surefire / JaCoCo のレポートを保存。
-  - `repo-lint`: `actionlint`（`shellcheck` 自動連携）、Hadolint（`Dockerfile`）、カスタム JS（`*.min.js` 以外）の `node --check`、JSON / XML 設定ファイルの妥当性検証、`scripts/*.ps1` の PowerShell 構文検査、`pom.xml` / `Dockerfile` / `CHANGELOG.md` のバージョン整合検査を実行。
+  - `repo-lint`: `actionlint`（`shellcheck` 自動連携）、Hadolint（`Dockerfile`）、カスタム JS（`*.min.js` 以外）の `node --check`、JSON / XML 設定ファイル（`cli/package.json`・`cli/tsconfig.json`・`cli/biome.json` を含む）の妥当性検証、`scripts/*.ps1` の PowerShell 構文検査、`pom.xml` / `Dockerfile` / `CHANGELOG.md` のバージョン整合検査を実行。
+  - `cli-check`: `cli/package.json` の `volta.node` を読み取って Node.js をセットアップし、`cli/` で `npm ci`、Biome `npm run check`、`npm run typecheck`、`npm test`、`node src/index.ts --help` を実行。
   - `docker-smoke`: `java-lint` / `java-test` 成功後に Docker イメージをビルドし、OCI ラベル、`--network none`・入力 `:ro` マウントでの `--version` / `--help` および `src/test/resources/frmSample.frm` の変換・出力検証（`toolVersion` および JSON / XML 妥当性を含む）を実行。
 - [`.github/workflows/release.yml`](../.github/workflows/release.yml) — バージョンタグ（`v*`）の push および手動実行（`workflow_dispatch`）で実行します。バージョン整合チェック（タグ・`pom.xml`・`Dockerfile`・`CHANGELOG.md`）、JAR ビルドと SHA-256 チェックサム生成、Docker イメージの OCI ラベルおよびオフライン動作検証、GitHub Release の公開（`CHANGELOG.md` から該当版のリリースノートを自動抽出）を行います。
 - [`.github/workflows/public-samples.yml`](../.github/workflows/public-samples.yml) — 外部リポジトリの取得を伴う公開 VB6 サンプル回帰テストのため、手動実行（`workflow_dispatch`）専用に分離しています。`scripts/Get-PublicSamples.ps1`、`PublicSampleTest`、Docker イメージビルド、`scripts/Test-PublicSamples.ps1` を順に実行します。
@@ -135,6 +156,12 @@ JUnit は代表フォームとプロジェクトを変換し、キャプショ�
 - CI（GitHub Actions）専用で、成果物には同梱しません:
   - `actionlint` 1.7.12（MIT）: [rhysd/actionlint](https://github.com/rhysd/actionlint)（ワークフローと `run:` スクリプトの静的検査）
   - `hadolint/hadolint-action` v3.5.0（MIT、内部で Hadolint GPL-3.0 を利用）: [hadolint/hadolint-action](https://github.com/hadolint/hadolint-action)（`Dockerfile` の静的検査）
+- 対話型 CLI（`cli/`）で使用するツール・依存パッケージ（成果物の JAR や Docker イメージには同梱しません）:
+  - Volta `2.0.2` / Node.js `26.15.1`（Active LTS `Lithium`、同梱 `npm 11.21.3`）
+  - `@clack/prompts` `1.9.0`（MIT、2026-11-09 公開）: 対話型プロンプト UI
+  - `@biomejs/biome` `2.6.12`（MIT OR Apache-2.0、2026-12-22 公開）: Lint / Formatter
+  - `typescript` `7.1.2`（Apache-2.0、2026-12-17 公開）: 型検査（`tsc --noEmit`）
+  - `@types/node` `26.6.12`（MIT、2026-12-10 公開）: Node.js 型定義
 - 画面プレビューに XP.css 0.2.6（MIT）を同梱します。フォント定義とソースマップ参照を取り除き、表示にはシステムフォントを使います。[XP.css](https://github.com/botoxparty/XP.css)・[同梱ライセンス](../src/main/resources/assets/xp-css-LICENSE.txt)
 - ロジック Markdown と XAML のオフライン閲覧用に以下を同梱します。`file://` で動作するよう UMD / クラシックビルドを使用し、ソースマップ参照は取り除いています。
   - markdown-it 15.3.0（MIT）: [markdown-it](https://github.com/markdown-it/markdown-it)・[同梱ライセンス](../src/main/resources/assets/markdown-it-LICENSE.txt)
