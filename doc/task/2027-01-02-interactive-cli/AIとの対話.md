@@ -22,3 +22,7 @@
    - ローカル Windows 環境で `@biomejs/biome` の `biome.exe` が Application Control ポリシーによりブロックされたため、ポリシー回避は行わず、Linux ランナー上の CI（`cli-check` ジョブ）で Biome 検査を担保する方針とした。
    - レビュー指摘を反映し、`--export-source` / `--export-assets` のヒント文を `doc/user-guide.md` に合わせ、入力パスのカンマ拒否・出力先の既存通常ファイル拒否・`ProjectGenerator.java` の実 `status` 値（`ok` / `fallback` / `skipped` / `error`）集計へ改善した。
    - `.github/workflows/ci.yml` では既存ジョブの `actions/checkout@v7`・`actions/upload-artifact@v7` の世代に合わせて `actions/setup-node@v7` を採用した。
+
+4. **追加の UX 改善要望**
+   - Docker コンテナ起動・解析開始直前に、`prompts.log.info` で対象ファイル名とイメージ名を含む開始ログを表示する要望を追加。
+   - `cli/test/prompts.test.ts` で、`docker run` 呼び出しより前に開始ログが出力される順序を検証する。
